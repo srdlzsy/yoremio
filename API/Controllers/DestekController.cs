@@ -1,4 +1,8 @@
 using Application.DTOs;
+using Application.Interfaces;
+using Domain.Constants;
+using Domain.Models;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
@@ -9,40 +13,37 @@ namespace API.Controllers
     [Route("api/[controller]")]
     public class DestekController : ControllerBase
     {
-        private readonly ILogger<DestekController> _logger;
+        private readonly IDestekService _destekService;
 
-        public DestekController(ILogger<DestekController> logger)
-        {
-            _logger = logger;
-        }
+        public DestekController(IDestekService destekService) => _destekService = destekService;
 
         [AllowAnonymous]
+        [EnableRateLimiting("AuthStrict")]
         [HttpPost("talep")]
-        public IActionResult TalepOlustur([FromBody] DestekTalepDto dto)
+        public async Task<IActionResult> TalepOlustur([FromBody] DestekTalepDto dto)
         {
-            var talepId = $"DST-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..30];
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            var alinmaTarihi = DateTime.UtcNow;
-
-            _logger.LogInformation(
-                "Destek talebi alindi. TalepId: {TalepId}, UserId: {UserId}, Konu: {Konu}, Email: {Email}, Telefon: {Telefon}, Ekran: {Ekran}, IlgiliVarlikTuru: {IlgiliVarlikTuru}, IlgiliVarlikId: {IlgiliVarlikId}",
-                talepId,
-                userId,
-                dto.Konu,
-                dto.Email,
-                dto.Telefon,
-                dto.Ekran,
-                dto.IlgiliVarlikTuru,
-                dto.IlgiliVarlikId);
-
-            return Ok(ApiResponse<DestekTalepAlindiDto>.Ok(
-                new DestekTalepAlindiDto
-                {
-                    TalepId = talepId,
-                    AlinmaTarihi = alinmaTarihi
-                },
-                "Destek talebiniz alindi.",
-                HttpContext.TraceIdentifier));
+            var result = await _destekService.OlusturAsync(User.FindFirstValue(ClaimTypes.NameIdentifier), dto);
+            return Ok(ApiResponse<DestekTalepAlindiDto>.Ok(result, "Destek talebiniz alindi.", HttpContext.TraceIdentifier));
         }
+
+        [Authorize]
+        [HttpGet("benim")]
+        public async Task<IActionResult> BenimTaleplerim(int page = 1, int pageSize = 20)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId)) return Unauthorized();
+            var result = await _destekService.ListeleAsync(userId, null, page, pageSize);
+            return Ok(ApiResponse<PagedResult<DestekTalepDetayDto>>.Ok(result));
+        }
+
+        [Authorize(Roles = ApplicationRoles.Admin)]
+        [HttpGet("yonetim")]
+        public async Task<IActionResult> Yonetim(string? durum = null, int page = 1, int pageSize = 20)
+            => Ok(ApiResponse<PagedResult<DestekTalepDetayDto>>.Ok(await _destekService.ListeleAsync(null, durum, page, pageSize)));
+
+        [Authorize(Roles = ApplicationRoles.Admin)]
+        [HttpPatch("{id}/durum")]
+        public async Task<IActionResult> DurumGuncelle(string id, [FromBody] DestekDurumGuncelleDto dto)
+            => Ok(ApiResponse<DestekTalepDetayDto>.Ok(await _destekService.DurumGuncelleAsync(id, dto)));
     }
 }

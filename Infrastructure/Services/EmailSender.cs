@@ -39,10 +39,9 @@ namespace Infrastructure.Services
                 }
 
                 _logger.LogWarning(
-                    "Mock email sender aktif. Email gönderimi atlandı. To: {Email}, Subject: {Subject}, Body: {Body}",
+                    "Mock email sender aktif. Email gönderimi atlandı. To: {Email}, Subject: {Subject}",
                     to,
-                    subject,
-                    htmlMessage);
+                    subject);
                 _verificationOutbox.Add("email", to, subject, htmlMessage);
 
                 await Task.CompletedTask;

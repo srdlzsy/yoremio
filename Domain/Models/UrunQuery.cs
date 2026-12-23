@@ -18,6 +18,7 @@ namespace Domain.Models
         public string? UretimSehir { get; set; }
         public bool SadeceAktif { get; set; } = true;
         public bool SadeceStoktaOlanlar { get; set; }
+        public bool SadeceStoguTukenenler { get; set; }
         public bool SadeceDogrulanmisSatici { get; set; }
         public bool SadeceYeniHasat { get; set; }
         public bool SadeceEldenTeslim { get; set; }

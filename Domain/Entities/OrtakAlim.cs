@@ -22,6 +22,9 @@ namespace Domain.Entities
         public DateTime OlusturmaTarihi { get; set; } = DateTime.UtcNow;
         public DateTime? GuncellemeTarihi { get; set; }
 
+        [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+        public int Version { get; set; } = 1;
+
         public SaticiProfili? Satici { get; set; }
         public Urun? Urun { get; set; }
         public Kategori? Kategori { get; set; }

@@ -44,7 +44,7 @@ Not: Platform odeme ve kargo sureci yonetmez; iletisim ve anlasma kaydi tutar.
 
 ## Teknoloji Yigini
 
-- .NET 9
+- .NET 10 LTS
 - ASP.NET Core Web API
 - Entity Framework Core + PostgreSQL (`Npgsql`)
 - ASP.NET Core Identity
@@ -64,13 +64,14 @@ Not: Platform odeme ve kargo sureci yonetmez; iletisim ve anlasma kaydi tutar.
 
 ### Gereksinimler
 
-- .NET SDK 9.x
+- .NET SDK 10.x
 - PostgreSQL
 
 ### 1) Paketleri geri yukle
 
 ```bash
-dotnet restore API/API.csproj
+dotnet tool restore
+dotnet restore yoremio.sln
 ```
 
 ### 2) Cozumu derle
@@ -82,7 +83,7 @@ dotnet build yoremio.sln
 ### 3) Migration uygula
 
 ```bash
-dotnet ef database update --project Infrastructure/Infrastructure.csproj --startup-project API/API.csproj --context YoremioContext
+dotnet ef database update --project Infrastructure/Infrastructure.csproj --startup-project API/API.csproj --context YoremioContext --connection "<PostgreSQL connection string>"
 ```
 
 ### 4) API'yi calistir
@@ -251,6 +252,7 @@ Admin:
 - `RateLimiting:PermitLimit` ve `RateLimiting:WindowSeconds` global API rate limit davranisini belirler.
 - `RateLimiting:AuthPermitLimit` (varsayilan `15`) ve `RateLimiting:AuthWindowSeconds` (varsayilan `60`) auth endpointleri (`AuthStrict` politikasi) icin sıkı rate limit ayarlar.
 - Health check uclari: `/health` (uygulama liveness) ve `/health/ready` (PostgreSQL baglanti readiness kontrolu).
+- Render blueprint, CI kontrolleri gectikten sonra deploy eder ve `/health/ready` ile veritabani baglantisini dogrular. Render uzerindeki yanitlarin `X-Release-Commit` basligi calisan commit SHA degerini gosterir.
 - `Cloudinary:Enabled=true` verilirse yeni urun medya uploadlari Cloudinary CDN'e yuklenir. Gerekli ayarlar: `Cloudinary:CloudName`, `Cloudinary:ApiKey`, `Cloudinary:ApiSecret`, `Cloudinary:UploadFolder`.
 
 ### Local Production Ayarlari
@@ -307,3 +309,50 @@ Genel proje akis ve is mantigi: `PROJE_AKIS_MANTIGI.md`
 ## Lisans
 
 Lisans bilgisi belirtilmediyse proje sahibi ile teyit edilmelidir.
+
+## Guvenilirlik ve hesap yonetimi
+
+- .NET 10 LTS, EF Core 10 ve guncel PostgreSQL surucusu kullanilir. SDK surumu global.json, EF araci .config/dotnet-tools.json ile sabitlenir.
+- Satici aski durumu (AskiyaAlindiMi) ve urun moderasyon engeli (ModerasyonEngelliMi), kullanicinin aktif/pasif seciminden ayridir. Yalniz yonetici engeli kaldirabilir. E-posta onayi askidaki magazayi acmaz.
+- Public urun listesi, detay, kesif ve oneriler yalniz yayindaki urunleri ve aktif magazalari gosterir. SadeceAktif=false public erisim yetkisini genisletmez. Satici kendi pasif urunlerini /api/Urun/urunlerim uzerinden gorur.
+- Liste ve kesif cevaplari kart ozetlerini SQL toplamlarindan hesaplar. Yorumlar/Puanlar dizileri liste ekraninda bos olabilir; tam icerik icin urun detayi kullanilir.
+- Turkce arama icin AramaMetni normalize edilir; PostgreSQL pg_trgm GIN indeksleri kullanilir. Migration icin pg_trgm kurma yetkisi gereklidir.
+- Toplu stok islemi en fazla 100 farkli urun kabul eder ve urunleri toplu sorgular.
+- Eszamanli talep, urun, satici, ortak alim ve destek guncellemeleri Version alaniyla korunur; catisma HTTP 409 doner.
+- Dogrulanmis tamamlanan anlasma metrigi iki tarafin da olumlu teyidini gerektirir.
+- Bildirim kayit/gonderim hatasi tamamlanmis ana islemi geri almaz; hata yapilandirilmis loga yazilir. Bildirimler icin yeniden teslim garantisi verilmez.
+
+Hesap endpointleri:
+
+- POST /api/Auth/forgot-password: email alir; hesap mevcutsa kisa sureli Identity kodu gonderir. Her durumda ayni genel cevabi verir.
+- POST /api/Auth/reset-password: email, code ve newPassword alir. Basarili sifre degisikligi onceki oturumlari gecersiz kilar.
+- POST /api/Auth/change-password: kimlik dogrulama ister; currentPassword ve newPassword alir.
+- POST /api/Auth/logout-all: mevcut JWT ve acik SignalR oturumlarini sonraki islemde gecersiz kilar.
+
+Yeni JWT'ler Identity security stamp ile kontrol edilir. Bu surume geciste eski JWT'lerle yeniden giris gerekir. SignalR metotlari da oturum durumunu tekrar kontrol eder ve kullanici basina dakikada 120 islem siniri uygular. Sinir uygulama ornegi bazindadir.
+
+Destek endpointleri:
+
+- POST /api/Destek/talep: mesaji kalici kaydeder; anonim kullanilabilir ve hiz sinirina tabidir.
+- GET /api/Destek/benim: giris yapan kullanicinin talepleri ve durumlari.
+- GET /api/Destek/yonetim?durum=ACIK&page=1&pageSize=20: yalniz ADMIN.
+- PATCH /api/Destek/{id}/durum: yalniz ADMIN; durum ACIK, ISLEMDE veya COZULDU ve opsiyonel yoneticiNotu. Ic yonetici notlari kullanicilara donmez.
+
+### Gercek PostgreSQL ve HTTP testleri
+
+CI, PostgreSQL 18 servisiyle migration, birden cok teklif, moderasyon, arama ozetleri, ortak alim, destek kaydi, sifre kurtarma, HTTP yetkileri ve SignalR oturum iptalini kontrol eder.
+
+Yerelde ayri bir test PostgreSQL sunucusu icin:
+
+```powershell
+$env:YOREMIO_TEST_POSTGRES = 'Host=127.0.0.1;Port=55439;Username=postgres'
+dotnet run --project Tests/Tests.csproj --configuration Release -- --postgres
+```
+
+Runner her calismada yalniz kendi rastgele yoremio_test_* veritabanini olusturur ve sonunda siler. Bu baglantida CREATE DATABASE yetkisi gereklidir. .env.local ve canli veritabani ayarlari testte yuklenmez.
+
+### Ortam ve migration
+
+Process environment degerleri .env.local degerlerinden onceliklidir. YOREMIO_SKIP_LOCAL_ENV=true otomatik dosya yuklemeyi kapatir. EF design-time factory API'yi baslatmaz; migration olustururken canli servislere erismez. Veritabani guncellerken --connection acikca verilmeli veya YOREMIO_DESIGN_CONNECTION tanimlanmalidir.
+
+Gecmis yonetici bildirimleri migration sirasinda moderasyon durumunu geri kurmak icin kullanilir. Bildirim gecmisi olmayan eski pasif urunlerde yoneticinin durumu gozden gecirmesi gerekir. Mevcut pasif urunler otomatik yayina alinmaz.

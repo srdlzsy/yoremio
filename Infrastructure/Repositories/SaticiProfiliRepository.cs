@@ -26,7 +26,7 @@ namespace Infrastructure.Repositories
         public async Task<SaticiProfili?> GetSaticiPublicDetailsByIdAsync(string kullaniciId)
         {
             return await BuildPublicDetailsQuery()
-                .FirstOrDefaultAsync(p => p.KullaniciId == kullaniciId && p.AktifMi);
+                .FirstOrDefaultAsync(p => p.KullaniciId == kullaniciId && p.AktifMi && !p.AskiyaAlindiMi);
         }
 
         public async Task<IReadOnlyCollection<SaticiProfili>> GetOneCikanSaticilarAsync(int take)
@@ -48,12 +48,12 @@ namespace Infrastructure.Repositories
             return ApplySellerStorefrontIncludes(
                 _dbSet
                     .AsNoTracking()
-                    .Where(p => p.AktifMi && p.Urunler.Any(u => u.AktifMi))
+                    .Where(p => p.AktifMi && !p.AskiyaAlindiMi && p.Urunler.Any(u => u.AktifMi && !u.ModerasyonEngelliMi))
                     .OrderByDescending(p =>
                         p.AdminDogrulandiMi == true ||
                         (p.AdminDogrulandiMi == null && p.Kullanici != null && p.Kullanici.EmailConfirmed && !string.IsNullOrWhiteSpace(p.VergiNo)))
-                    .ThenByDescending(p => p.Urunler.Where(u => u.AktifMi).Sum(u => u.Favoriler.Count + u.Yorumlar.Count(y => y.AktifMi) + u.Puanlar.Count))
-                    .ThenByDescending(p => p.Urunler.Count(u => u.AktifMi))
+                    .ThenByDescending(p => p.Urunler.Where(u => u.AktifMi && !u.ModerasyonEngelliMi).Sum(u => u.Favoriler.Count + u.Yorumlar.Count(y => y.AktifMi) + u.Puanlar.Count))
+                    .ThenByDescending(p => p.Urunler.Count(u => u.AktifMi && !u.ModerasyonEngelliMi))
                     .Take(candidateLimit));
         }
 
@@ -61,13 +61,13 @@ namespace Infrastructure.Repositories
         {
             return query
                 .Include(p => p.Kullanici)
-                .Include(p => p.Urunler.Where(u => u.AktifMi))
+                .Include(p => p.Urunler.Where(u => u.AktifMi && !u.ModerasyonEngelliMi))
                     .ThenInclude(u => u.Puanlar)
-                .Include(p => p.Urunler.Where(u => u.AktifMi))
+                .Include(p => p.Urunler.Where(u => u.AktifMi && !u.ModerasyonEngelliMi))
                     .ThenInclude(u => u.Yorumlar)
-                .Include(p => p.Urunler.Where(u => u.AktifMi))
+                .Include(p => p.Urunler.Where(u => u.AktifMi && !u.ModerasyonEngelliMi))
                     .ThenInclude(u => u.Favoriler)
-                .Include(p => p.Urunler.Where(u => u.AktifMi))
+                .Include(p => p.Urunler.Where(u => u.AktifMi && !u.ModerasyonEngelliMi))
                     .ThenInclude(u => u.Resimler)
                 .AsSplitQuery();
         }

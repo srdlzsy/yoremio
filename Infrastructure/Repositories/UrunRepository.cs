@@ -41,6 +41,9 @@ namespace Infrastructure.Repositories
             return urun;
         }
 
+        public async Task<IReadOnlyCollection<Urun>> GetByIdsForUpdateAsync(IReadOnlyCollection<int> ids)
+            => await BuildDetailsQuery(asNoTracking: false, includeRatingUsers: false).Where(u => ids.Contains(u.Id)).ToArrayAsync();
+
         public async Task<Urun?> GetByIdForUpdateAsync(int id)
         {
             return await BuildDetailsQuery(asNoTracking: false, includeRatingUsers: false)
@@ -81,7 +84,8 @@ namespace Infrastructure.Repositories
 
         public async Task<PagedResult<Urun>> QueryAsync(UrunQuery query)
         {
-            var urunler = BuildSearchQuery(query);
+            var urunler = BuildSearchQuery(query)
+                .Include(u => u.Puanlar).Include(u => u.Favoriler).Include(u => u.Yorumlar.Where(y => y.AktifMi));
 
             var totalCount = await urunler.CountAsync();
             var items = await urunler.Skip((query.Page - 1) * query.PageSize)
@@ -126,6 +130,19 @@ namespace Infrastructure.Repositories
                 .AsSplitQuery();
         }
 
+        public async Task<PagedResult<UrunListeOgesi>> QueryCardsAsync(UrunQuery query)
+        {
+            var filtered = BuildSearchQuery(query);
+            var total = await filtered.CountAsync();
+            var items = await ((IOrderedQueryable<Urun>)filtered).ThenBy(u => u.Id).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
+                .Select(u => new UrunListeOgesi
+                {
+                    Urun = u, OrtalamaPuan = u.Puanlar.Any() ? u.Puanlar.Average(p => p.PuanDegeri) : 0,
+                    ToplamPuan = u.Puanlar.Count, ToplamYorum = u.Yorumlar.Count(y => y.AktifMi), ToplamFavori = u.Favoriler.Count
+                }).ToArrayAsync();
+            return new PagedResult<UrunListeOgesi> { Items = items, Page = query.Page, PageSize = query.PageSize, TotalCount = total };
+        }
+
         internal IQueryable<Urun> BuildSearchQuery(UrunQuery query)
         {
             var minFiyat = query.MinFiyat;
@@ -139,54 +156,24 @@ namespace Infrastructure.Repositories
                 .AsNoTracking()
                 .Include(u => u.Resimler)
                 .Include(u => u.Kategori)
-                .Include(u => u.Puanlar)
-                .Include(u => u.Favoriler)
                 .Include(u => u.Satici)
                 .ThenInclude(s => s.Kullanici)
-                .Include(u => u.Yorumlar.Where(y => y.AktifMi))
                 .AsSplitQuery()
                 .AsQueryable();
 
-            if (query.SadeceAktif)
-            {
-                urunler = urunler.Where(u => u.AktifMi);
-            }
+            // Public discovery never exposes inactive or moderated products.
+            urunler = urunler.Where(u => u.AktifMi && !u.ModerasyonEngelliMi && u.Satici.AktifMi && !u.Satici.AskiyaAlindiMi);
 
             if (!string.IsNullOrWhiteSpace(query.Q))
             {
-                var rawTokens = query.Q.Trim().ToLower()
-                    .Split(new[] { ' ', ',', ';', '.', '-', '/', '+' }, StringSplitOptions.RemoveEmptyEntries)
-                    .Where(t => t.Length >= 2)
-                    .Distinct()
-                    .ToArray();
-
-                if (rawTokens.Length == 0)
+                var tokens = SearchNormalizer.Tokenize(query.Q);
+                if (tokens.Count == 0) tokens = new[] { SearchNormalizer.NormalizeTurkish(query.Q) };
+                foreach (var token in tokens)
                 {
-                    var term = query.Q.Trim().ToLower();
-                    var normTerm = SearchNormalizer.NormalizeTurkish(term);
-                    urunler = urunler.Where(u =>
-                        u.Adi.ToLower().Contains(term) || u.Adi.ToLower().Contains(normTerm) ||
-                        u.Aciklama.ToLower().Contains(term) || u.Aciklama.ToLower().Contains(normTerm));
-                }
-                else
-                {
-                    foreach (var rawTok in rawTokens)
-                    {
-                        var normTok = SearchNormalizer.NormalizeTurkish(rawTok);
-                        var stemTok = normTok.Length >= 5 && (normTok.EndsWith("i") || normTok.EndsWith("u") || normTok.EndsWith("a") || normTok.EndsWith("e"))
-                            ? normTok[..^1]
-                            : normTok;
-                        var rawStemTok = rawTok.Length >= 5 && (rawTok.EndsWith("i") || rawTok.EndsWith("ı") || rawTok.EndsWith("u") || rawTok.EndsWith("ü") || rawTok.EndsWith("a") || rawTok.EndsWith("e"))
-                            ? rawTok[..^1]
-                            : rawTok;
-
-                        urunler = urunler.Where(u =>
-                            u.Adi.ToLower().Contains(rawTok) || u.Adi.ToLower().Contains(normTok) || u.Adi.ToLower().Contains(stemTok) || u.Adi.ToLower().Contains(rawStemTok) ||
-                            u.Aciklama.ToLower().Contains(rawTok) || u.Aciklama.ToLower().Contains(normTok) || u.Aciklama.ToLower().Contains(stemTok) ||
-                            (u.UretimSehir != null && (u.UretimSehir.ToLower().Contains(rawTok) || u.UretimSehir.ToLower().Contains(normTok))) ||
-                            (u.UretimIlce != null && (u.UretimIlce.ToLower().Contains(rawTok) || u.UretimIlce.ToLower().Contains(normTok))) ||
-                            (u.Satici.MagazaAdi != null && (u.Satici.MagazaAdi.ToLower().Contains(rawTok) || u.Satici.MagazaAdi.ToLower().Contains(normTok))));
-                    }
+                    var stem = token.Length >= 5 && (token.EndsWith("i") || token.EndsWith("u") || token.EndsWith("a") || token.EndsWith("e"))
+                        ? token[..^1] : token;
+                    urunler = urunler.Where(u => u.AramaMetni.Contains(token) || u.AramaMetni.Contains(stem)
+                        || u.Satici.AramaMetni.Contains(token) || u.Satici.AramaMetni.Contains(stem));
                 }
             }
 
@@ -249,6 +236,8 @@ namespace Infrastructure.Repositories
             {
                 urunler = urunler.Where(u => u.StokMiktari > 0);
             }
+
+            if (query.SadeceStoguTukenenler) urunler = urunler.Where(u => u.StokMiktari <= 0);
 
             if (query.SadeceYeniHasat)
             {
@@ -359,7 +348,7 @@ namespace Infrastructure.Repositories
             var normalizedIlce = string.IsNullOrWhiteSpace(tercihEdilenIlce) ? null : tercihEdilenIlce.Trim().ToLower();
 
             var query = BuildDetailsQuery(asNoTracking: true, includeRatingUsers: true)
-                .Where(u => u.AktifMi);
+                .Where(u => u.AktifMi && !u.ModerasyonEngelliMi && u.Satici.AktifMi && !u.Satici.AskiyaAlindiMi);
 
             if (kategoriIdleri.Count > 0)
             {
@@ -378,7 +367,7 @@ namespace Infrastructure.Repositories
         {
             var rows = await _dbSet
                 .AsNoTracking()
-                .Where(u => u.AktifMi && u.Satici != null && u.Satici.Sehir != null && u.Satici.Sehir != string.Empty)
+                .Where(u => u.AktifMi && !u.ModerasyonEngelliMi && u.Satici.AktifMi && !u.Satici.AskiyaAlindiMi && u.Satici != null && u.Satici.Sehir != null && u.Satici.Sehir != string.Empty)
                 .Select(u => new { Sehir = u.Satici.Sehir!, u.Satici.Ilce })
                 .Distinct()
                 .ToListAsync();

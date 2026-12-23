@@ -32,7 +32,8 @@ namespace Infrastructure.Extensions
                 new(JwtRegisteredClaimNames.Sub, user.Id),
                 new(JwtRegisteredClaimNames.Email, user.Email ?? ""),
                 new(ClaimTypes.Name, user.UserName ?? ""),
-                new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+                new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+                new("security_stamp", user.SecurityStamp ?? string.Empty)
             };
 
             claims.AddRange(roleList.Select(role => new Claim(ClaimTypes.Role, role)));

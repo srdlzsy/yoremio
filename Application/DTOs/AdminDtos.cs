@@ -25,6 +25,7 @@ namespace Application.DTOs
         public string? Sehir { get; set; }
         public string? Ilce { get; set; }
         public bool? SaticiAktifMi { get; set; }
+        public bool? SaticiAskiyaAlindiMi { get; set; }
         public bool DogrulanmisSatici { get; set; }
         public bool IsletmeDogrulandi { get; set; }
         public bool UreticiDogrulandi { get; set; }

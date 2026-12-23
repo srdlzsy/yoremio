@@ -133,7 +133,7 @@ namespace Infrastructure.Services
             var agreedDemands = sellerDemands.Count(d => d.IsAgreedWithSeller);
             var verifiedCompletedDeals = sellerDemands.Count(d =>
                 d.IsAgreedWithSeller &&
-                (d.AliciGerceklestiOnayi == true || d.SaticiGerceklestiOnayi == true));
+                (d.AliciGerceklestiOnayi == true && d.SaticiGerceklestiOnayi == true));
 
             var responseDurations = sellerDemands
                 .Where(d => d.SellerOfferCreatedAt.HasValue && d.SellerOfferCreatedAt.Value >= d.OlusturmaTarihi)
@@ -220,42 +220,30 @@ namespace Infrastructure.Services
         {
             var sixtyDaysAgo = DateTime.UtcNow.AddDays(-60);
 
-            var demandMetrics = await _context.Talepler
-                .AsNoTracking()
-                .Select(d => new
-                {
-                    d.Id,
-                    d.AliciId,
-                    d.TalepTuru,
-                    d.Durum,
-                    d.OlusturmaTarihi,
-                    d.AliciGerceklestiOnayi,
-                    d.SaticiGerceklestiOnayi,
-                    HasAnyOffer = d.Teklifler.Any(),
-                    FirstOfferAt = d.Teklifler
-                        .OrderBy(t => t.OlusturmaTarihi)
-                        .Select(t => (DateTime?)t.OlusturmaTarihi)
-                        .FirstOrDefault()
-                })
-                .ToListAsync();
-
-            var totalDemands = demandMetrics.Count;
-            var demandsWithOffers = demandMetrics.Count(d => d.HasAnyOffer);
-            var agreedDemands = demandMetrics.Count(d => d.Durum == TalepDurumlari.Anlasildi);
-            var verifiedCompletedDeals = demandMetrics.Count(d =>
-                d.Durum == TalepDurumlari.Anlasildi &&
-                (d.AliciGerceklestiOnayi == true || d.SaticiGerceklestiOnayi == true));
-
-            var responseDurations = demandMetrics
-                .Where(d => d.FirstOfferAt.HasValue && d.FirstOfferAt.Value >= d.OlusturmaTarihi)
-                .Select(d => (d.FirstOfferAt!.Value - d.OlusturmaTarihi).TotalMinutes)
-                .ToList();
-
-            var recentBuyers = demandMetrics
-                .Where(d => d.OlusturmaTarihi >= sixtyDaysAgo)
-                .GroupBy(d => d.AliciId)
-                .ToList();
-            var repeatBuyers = recentBuyers.Count(g => g.Count() >= 2);
+            var demands = _context.Talepler.AsNoTracking();
+            var stats = await demands.GroupBy(d => 1).Select(g => new
+            {
+                Total = g.Count(), WithOffers = g.Count(d => d.Teklifler.Any()),
+                Agreed = g.Count(d => d.Durum == TalepDurumlari.Anlasildi),
+                Open = g.Count(d => d.Durum == TalepDurumlari.Acik),
+                Market = g.Count(d => d.TalepTuru == TalepTurleri.AcikPazar),
+                Completed = g.Count(d => d.Durum == TalepDurumlari.Anlasildi && d.AliciGerceklestiOnayi == true && d.SaticiGerceklestiOnayi == true)
+            }).SingleOrDefaultAsync();
+            var totalDemands = stats?.Total ?? 0;
+            var agreedDemands = stats?.Agreed ?? 0;
+            var demandsWithOffers = stats?.WithOffers ?? 0;
+            var verifiedCompletedDeals = stats?.Completed ?? 0;
+            var responseDates = demands.Where(d => d.Teklifler.Any()).Select(d => new
+            {
+                d.OlusturmaTarihi,
+                FirstOfferAt = d.Teklifler.Min(t => (DateTime?)t.OlusturmaTarihi)
+            });
+            var averageResponse = await responseDates.Where(d => d.FirstOfferAt >= d.OlusturmaTarihi)
+                .Select(d => (double?)(d.FirstOfferAt!.Value - d.OlusturmaTarihi).TotalMinutes).AverageAsync() ?? 0;
+            var recentBuyerCounts = demands.Where(d => d.OlusturmaTarihi >= sixtyDaysAgo)
+                .GroupBy(d => d.AliciId).Select(g => g.Count());
+            var recentBuyers = await recentBuyerCounts.CountAsync();
+            var repeatBuyers = await recentBuyerCounts.CountAsync(count => count >= 2);
 
             return new AdminDashboardDto
             {
@@ -267,8 +255,8 @@ namespace Infrastructure.Services
                 ActiveProducts = await _context.Urunler.AsNoTracking().CountAsync(product => product.AktifMi),
                 InactiveProducts = await _context.Urunler.AsNoTracking().CountAsync(product => !product.AktifMi),
                 TotalDemands = totalDemands,
-                OpenDemands = demandMetrics.Count(d => d.Durum == TalepDurumlari.Acik),
-                OpenMarketDemands = demandMetrics.Count(d => d.TalepTuru == TalepTurleri.AcikPazar),
+                OpenDemands = stats?.Open ?? 0,
+                OpenMarketDemands = stats?.Market ?? 0,
                 AgreedDemands = agreedDemands,
                 VerifiedCompletedDeals = verifiedCompletedDeals,
                 OfferConversionRatePercent = totalDemands == 0
@@ -277,13 +265,11 @@ namespace Infrastructure.Services
                 DealAgreementRatePercent = totalDemands == 0
                     ? 0
                     : Math.Round((double)agreedDemands / totalDemands * 100, 1),
-                AverageSellerResponseMinutes = responseDurations.Count == 0
-                    ? 0
-                    : Math.Round(responseDurations.Average(), 1),
+                AverageSellerResponseMinutes = Math.Round(averageResponse, 1),
                 RepeatBuyers60Days = repeatBuyers,
-                RepeatBuyerRatePercent = recentBuyers.Count == 0
+                RepeatBuyerRatePercent = recentBuyers == 0
                     ? 0
-                    : Math.Round((double)repeatBuyers / recentBuyers.Count * 100, 1),
+                    : Math.Round((double)repeatBuyers / recentBuyers * 100, 1),
                 ActivePriceAlerts = await _context.FiyatAlarmlari.AsNoTracking().CountAsync(a => a.AktifMi),
                 TotalSellerFollows = await _context.SaticiTakipleri.AsNoTracking().CountAsync(),
                 TotalReviews = await _context.Yorumlar.AsNoTracking().CountAsync(y => y.AktifMi),

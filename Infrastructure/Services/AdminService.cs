@@ -120,7 +120,7 @@ namespace Infrastructure.Services
             {
                 if (!dto.IsletmeDogrulandiMi.HasValue) satici.IsletmeDogrulandiMi = true;
                 if (!dto.UreticiDogrulandiMi.HasValue) satici.UreticiDogrulandiMi = true;
-                if (!satici.AktifMi)
+                if (!satici.AktifMi && !satici.AskiyaAlindiMi)
                 {
                     satici.AktifMi = true;
                 }
@@ -143,7 +143,7 @@ namespace Infrastructure.Services
                 null => $"{satici.MagazaAdi} mağazanız otomatik doğrulama kuralına döndürüldü."
             };
 
-            await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+            await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
             {
                 KullaniciId = satici.KullaniciId,
                 Tur = "SISTEM",
@@ -171,9 +171,10 @@ namespace Infrastructure.Services
             }
 
             satici.AktifMi = dto.AktifMi;
+            satici.AskiyaAlindiMi = !dto.AktifMi;
             await _context.SaveChangesAsync();
 
-            await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+            await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
             {
                 KullaniciId = satici.KullaniciId,
                 Tur = "SISTEM",
@@ -275,10 +276,11 @@ namespace Infrastructure.Services
             }
 
             urun.AktifMi = dto.AktifMi;
+            urun.ModerasyonEngelliMi = !dto.AktifMi;
             urun.GuncellemeTarihi = DateTime.UtcNow;
             await _context.SaveChangesAsync();
 
-            await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+            await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
             {
                 KullaniciId = urun.SaticiId,
                 Tur = "SISTEM",
@@ -359,7 +361,7 @@ namespace Infrastructure.Services
 
             if (!dto.AktifMi)
             {
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = yorum.YorumYapanKullaniciId,
                     Tur = "SISTEM",
@@ -447,6 +449,7 @@ namespace Infrastructure.Services
                 Sehir = sp?.Sehir,
                 Ilce = sp?.Ilce,
                 SaticiAktifMi = sp?.AktifMi,
+                SaticiAskiyaAlindiMi = sp?.AskiyaAlindiMi,
                 DogrulanmisSatici = SaticiProfili.IsVerified(sp),
                 IsletmeDogrulandi = sp?.IsletmeDogrulandiMi ?? false,
                 UreticiDogrulandi = sp?.UreticiDogrulandiMi ?? false,
@@ -476,6 +479,7 @@ namespace Infrastructure.Services
                 GoruntulenmeSayisi = urun.GoruntulenmeSayisi,
                 OlusturmaTarihi = urun.OlusturmaTarihi,
                 AktifMi = urun.AktifMi,
+                ModerasyonEngelliMi = urun.ModerasyonEngelliMi,
                 KategoriId = urun.KategoriId,
                 KategoriAdi = urun.Kategori?.Adi,
                 SaticiId = urun.SaticiId,

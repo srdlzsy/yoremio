@@ -2,6 +2,10 @@ using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Domain.Entities;
+using System.Security.Claims;
 
 namespace Infrastructure.Hubs
 {
@@ -9,10 +13,12 @@ namespace Infrastructure.Hubs
     public class ChatHub : Hub
     {
         private readonly IChatService _chatService;
+        private readonly UserManager<ApplicationUser>? _users;
 
-        public ChatHub(IChatService chatService)
+        public ChatHub(IChatService chatService, UserManager<ApplicationUser>? users = null)
         {
             _chatService = chatService;
+            _users = users;
         }
 
         // SignalR method overloading desteklemez; tek SendMessage girişi kullanılır.
@@ -49,6 +55,7 @@ namespace Infrastructure.Hubs
 
         public async Task MarkConversationRead(string otherUserId)
         {
+            await EnsureSessionAsync();
             var contextUserId = Context.UserIdentifier;
             if (string.IsNullOrWhiteSpace(contextUserId))
                 throw new HubException("Kimlik doğrulama hatası.");
@@ -74,6 +81,7 @@ namespace Infrastructure.Hubs
 
         private async Task SendMessageInternalAsync(string fromUserId, string toUserId, string message, int? urunId = null, int? talepId = null)
         {
+            await EnsureSessionAsync();
             try
             {
                 var savedMessage = await _chatService.SendMessageAsync(fromUserId, toUserId, message, urunId, talepId);
@@ -95,6 +103,7 @@ namespace Infrastructure.Hubs
 
         public async Task Typing(string toUserId)
         {
+            await EnsureSessionAsync();
             var fromUserId = Context.UserIdentifier;
             toUserId = toUserId?.Trim() ?? string.Empty;
 
@@ -120,6 +129,18 @@ namespace Infrastructure.Hubs
             await base.OnDisconnectedAsync(exception);
         }
 
+        private async Task EnsureSessionAsync()
+        {
+            var id = Context.UserIdentifier;
+            var stamp = Context.User?.FindFirstValue("security_stamp");
+            var user = _users == null || string.IsNullOrWhiteSpace(id) ? null
+                : await _users.Users.AsNoTracking().Include(u => u.SaticiProfili).FirstOrDefaultAsync(u => u.Id == id);
+            if (user == null || string.IsNullOrEmpty(stamp) || user.SecurityStamp != stamp
+                || (user.LockoutEnd.HasValue && user.LockoutEnd > DateTimeOffset.UtcNow)
+                || (user.SaticiProfili != null && (!user.SaticiProfili.AktifMi || user.SaticiProfili.AskiyaAlindiMi)))
+                throw new HubException("Oturum gecersiz. Yeniden giris yapin.");
+        }
+
         private static ChatMessageDto CloneForReceiver(ChatMessageDto message)
         {
             return new ChatMessageDto
@@ -127,6 +148,9 @@ namespace Infrastructure.Hubs
                 Id = message.Id,
                 SenderId = message.SenderId,
                 ReceiverId = message.ReceiverId,
+                UrunId = message.UrunId,
+                UrunAdi = message.UrunAdi,
+                TalepId = message.TalepId,
                 Message = message.Message,
                 SentAt = message.SentAt,
                 ReadAt = message.ReadAt,

@@ -3048,3 +3048,22 @@ Frontend tarafında özellikle unutulmaması gerekenler:
 - Chat'te REST geçmiş + SignalR canlı eventleri birlikte kullanılmalıdır.
 - Puan sonrası gerçek ortalama için ürün detayını veya ortalama endpointini refresh edin.
 - Talep kabulü ödeme/sipariş değildir; UI metinlerinde "anlaşıldı" olarak konumlandırın.
+
+
+## Hesap kurtarma, destek ve guvenilirlik guncellemesi
+
+Hesap endpointleri:
+
+- POST /api/Auth/forgot-password: email alir; hesap mevcutsa kisa sureli Identity kodu gonderir. Her durumda ayni genel cevabi verir.
+- POST /api/Auth/reset-password: email, code ve newPassword alir. Basarili sifre degisikligi onceki oturumlari gecersiz kilar.
+- POST /api/Auth/change-password: kimlik dogrulama ister; currentPassword ve newPassword alir.
+- POST /api/Auth/logout-all: mevcut JWT ve acik SignalR oturumlarini sonraki islemde gecersiz kilar.
+
+Yeni JWT'ler Identity security stamp ile kontrol edilir. Bu surume geciste eski JWT'lerle yeniden giris gerekir. SignalR metotlari da oturum durumunu tekrar kontrol eder ve kullanici basina dakikada 120 islem siniri uygular. Sinir uygulama ornegi bazindadir.
+
+Destek endpointleri:
+
+- POST /api/Destek/talep: mesaji kalici kaydeder; anonim kullanilabilir ve hiz sinirina tabidir.
+- GET /api/Destek/benim: giris yapan kullanicinin talepleri ve durumlari.
+- GET /api/Destek/yonetim?durum=ACIK&page=1&pageSize=20: yalniz ADMIN.
+- PATCH /api/Destek/{id}/durum: yalniz ADMIN; durum ACIK, ISLEMDE veya COZULDU ve opsiyonel yoneticiNotu. Ic yonetici notlari kullanicilara donmez.

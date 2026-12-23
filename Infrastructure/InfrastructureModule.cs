@@ -68,6 +68,7 @@ namespace Infrastructure
             services.AddScoped<IAliciProfiliRepository, AliciProfiliRepository>();
             services.AddScoped<IAliciProfiliService, AliciProfiliService>();
             services.AddScoped<IAdminService, AdminService>();
+            services.AddScoped<IDestekService, DestekService>();
             services.AddScoped<IUrunRepository, UrunRepository>();
             services.AddScoped<IUrunFavoriRepository, UrunFavoriRepository>();
             services.AddScoped<ISaticiTakipRepository, SaticiTakipRepository>();
@@ -87,6 +88,7 @@ namespace Infrastructure
             services.AddScoped<IKategoriService, KategoriService>();
 
             services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IAccountService, AccountService>();
             // Uygulama servisleri
             services.AddScoped<IEmailSend, EmailSender>();
             services.AddScoped<IUrunService, UrunService>();

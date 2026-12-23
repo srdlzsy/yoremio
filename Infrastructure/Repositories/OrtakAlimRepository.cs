@@ -54,7 +54,7 @@ namespace Infrastructure.Repositories
 
         internal IQueryable<OrtakAlim> BuildFilterQuery(string? hedefSehir, string? menseiSehir, string? q, string? durum)
         {
-            var query = BuildDetailsQuery(asNoTracking: true);
+            var query = BuildDetailsQuery(asNoTracking: true).Where(o => o.Satici != null && o.Satici.AktifMi && !o.Satici.AskiyaAlindiMi);
 
             if (!string.IsNullOrWhiteSpace(hedefSehir))
             {
@@ -91,6 +91,7 @@ namespace Infrastructure.Repositories
         internal IQueryable<OrtakAlim> BuildMatchingOpenGroupBuysQuery(string? q, string? hedefSehir)
         {
             var query = BuildDetailsQuery(asNoTracking: true)
+                .Where(o => o.Satici != null && o.Satici.AktifMi && !o.Satici.AskiyaAlindiMi)
                 .Where(o => (o.Durum == OrtakAlimDurumlari.Acik || o.Durum == OrtakAlimDurumlari.HedefTamamlandi)
                             && o.SonKatilimTarihi > DateTime.UtcNow);
 

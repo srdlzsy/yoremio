@@ -98,6 +98,8 @@ namespace Infrastructure.Repositories
                 .ThenInclude(talep => talep!.Alici)
                 .Include(t => t.Talep)
                 .ThenInclude(talep => talep!.Eslesmeler)
+                .Include(t => t.Talep)
+                .ThenInclude(talep => talep!.Teklifler)
                 .Include(t => t.Satici)
                 .ThenInclude(user => user!.SaticiProfili)
                 .AsSplitQuery();

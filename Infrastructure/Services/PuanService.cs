@@ -21,7 +21,7 @@ namespace Infrastructure.Services
         public async Task<int> GetOrCreatePuanAsync(int urunId, string kullaniciId, int puanDegeri)
         {
             var urun = await _urunRepository.GetByIdWithRelationsAsync(urunId);
-            if (urun == null || !urun.AktifMi)
+            if (urun == null || !SaticiGuard.IsPublic(urun))
             {
                 throw new KeyNotFoundException("Ürün bulunamadı.");
             }

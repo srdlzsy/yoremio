@@ -6,8 +6,8 @@ services:
     region: frankfurt
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    healthCheckPath: /health
-    autoDeployTrigger: commit
+    healthCheckPath: /health/ready
+    autoDeployTrigger: checksPass
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: "Production"

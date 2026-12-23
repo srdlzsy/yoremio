@@ -1,4 +1,5 @@
 using Domain.Entities;
+using Domain.Models;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,9 +35,57 @@ namespace Infrastructure.Persistence
         public DbSet<ChatMessage> ChatMessages { get; set; } = null!;
         public DbSet<Bildirim> Bildirimler { get; set; } = null!;
 
+        public DbSet<DestekTalebi> DestekTalepleri { get; set; } = null!;
+
+        public override int SaveChanges(bool acceptAllChangesOnSuccess)
+        {
+            AdvanceVersions();
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+
+        public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+        {
+            AdvanceVersions();
+            return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+
+        private void AdvanceVersions()
+        {
+            foreach (var entry in ChangeTracker.Entries<Urun>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+                entry.Entity.AramaMetni = SearchNormalizer.NormalizeTurkish(string.Join(" ", entry.Entity.Adi, entry.Entity.Aciklama, entry.Entity.UretimSehir, entry.Entity.UretimIlce));
+            foreach (var entry in ChangeTracker.Entries<SaticiProfili>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+                entry.Entity.AramaMetni = SearchNormalizer.NormalizeTurkish(entry.Entity.MagazaAdi);
+            foreach (var entry in ChangeTracker.Entries().Where(e => e.State == EntityState.Modified &&
+                (e.Entity is Talep || e.Entity is OrtakAlim || e.Entity is DestekTalebi || e.Entity is Urun || e.Entity is SaticiProfili)))
+            {
+                var version = entry.Property("Version");
+                version.CurrentValue = (int)version.OriginalValue! + 1;
+            }
+        }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             base.OnModelCreating(builder);
+            builder.HasPostgresExtension("pg_trgm");
+            builder.Entity<Urun>().HasIndex(u => u.AramaMetni).HasMethod("gin").HasOperators("gin_trgm_ops");
+            builder.Entity<SaticiProfili>().HasIndex(u => u.AramaMetni).HasMethod("gin").HasOperators("gin_trgm_ops");
+
+            builder.Entity<DestekTalebi>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(30);
+                e.Property(x => x.Konu).HasMaxLength(160);
+                e.Property(x => x.Mesaj).HasMaxLength(4000);
+                e.Property(x => x.Email).HasMaxLength(256);
+                e.Property(x => x.Telefon).HasMaxLength(32);
+                e.Property(x => x.Ekran).HasMaxLength(120);
+                e.Property(x => x.IlgiliVarlikTuru).HasMaxLength(80);
+                e.Property(x => x.IlgiliVarlikId).HasMaxLength(120);
+                e.Property(x => x.Durum).HasMaxLength(20);
+                e.Property(x => x.YoneticiNotu).HasMaxLength(2000);
+                e.HasIndex(x => new { x.KullaniciId, x.AlinmaTarihi });
+                e.HasIndex(x => new { x.Durum, x.AlinmaTarihi });
+            });
 
             // Kullanici → SaticiProfili (1:1)
             builder.Entity<ApplicationUser>()

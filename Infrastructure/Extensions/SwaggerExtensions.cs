@@ -1,5 +1,5 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Microsoft.AspNetCore.Builder;
 using System.Collections.Generic;
 
@@ -29,16 +29,6 @@ namespace Infrastructure
                 };
                 c.AddSecurityDefinition("Bearer", securityScheme);
 
-                // Burada Swagger UI'da token girmek için gereken ayar
-                var securityRequirement = new OpenApiSecurityRequirement
-                {
-                    {
-                        securityScheme, new List<string>()
-                    }
-                };
-                c.AddSecurityRequirement(securityRequirement);
-
-                // (İstersen) Controller bazında [Authorize] olan endpointlere işaret koyması için
                 c.OperationFilter<SwaggerAuthorizeCheckOperationFilter>();
             });
 

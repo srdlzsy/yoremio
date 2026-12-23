@@ -10,6 +10,19 @@ on:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: integration-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Checkout
@@ -18,7 +31,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 10.0.x
 
       - name: Restore
         run: dotnet restore yoremio.sln
@@ -28,3 +41,11 @@ jobs:
 
       - name: Test runner
         run: dotnet run --project Tests/Tests.csproj --configuration Release --no-build
+
+      - name: PostgreSQL and HTTP integration tests
+        env:
+          YOREMIO_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Username=postgres;Password=integration-only
+        run: dotnet run --project Tests/Tests.csproj --configuration Release --no-build -- --postgres
+
+      - name: Dependency security audit
+        run: dotnet list yoremio.sln package --vulnerable --include-transitive

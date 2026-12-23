@@ -486,3 +486,8 @@ Satici email ile dogrulanir
 ```
 
 Bu dongu kategori, medya, favori, dashboard, destek ve bildirim servisleriyle tamamlanir.
+
+
+## Hesap, destek ve moderasyon guncellemesi
+
+Saticinin e-posta onayi, yonetici aski kararini kaldirmaz. Urunun satici tarafindan kapatilmasi ile moderasyon engeli ayri tutulur. Destek mesajlari veritabanina kaydedilir; alici kendi kayitlarini, yonetici destek kuyrugunu gorur. Sifre kurtarma, sifre degistirme ve tum oturumlardan cikis Identity altyapisini kullanir. Anlasmanin dogrulanmis tamamlanmasi iki tarafin da olumlu teyidini gerektirir. Detayli endpoint ve test adimlari README.md icindedir.

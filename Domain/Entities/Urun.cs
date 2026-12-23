@@ -15,6 +15,8 @@ namespace Domain.Entities
 
         public string Aciklama { get; set; } = string.Empty;
 
+        public string AramaMetni { get; set; } = string.Empty;
+
         public decimal Fiyat { get; set; }
 
         public int StokMiktari { get; set; }
@@ -42,6 +44,11 @@ namespace Domain.Entities
         public DateTime? GuncellemeTarihi { get; set; }
 
         public bool AktifMi { get; set; } = true;
+
+        public bool ModerasyonEngelliMi { get; set; }
+
+        [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+        public int Version { get; set; } = 1;
 
     
 

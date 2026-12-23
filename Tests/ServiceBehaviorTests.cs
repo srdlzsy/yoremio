@@ -15,6 +15,8 @@ internal static class ServiceBehaviorTests
     {
         return new (string Name, Func<Task> Test)[]
         {
+            ("Moderasyon engeli satici tarafindan kaldirilamamali", Moderation_Should_BlockSellerReactivation),
+            ("Bildirim arizasi kaydedilmis urunu sildirmemeli", NotificationFailure_Should_KeepCommittedProduct),
             ("TalepService kendi urunune talep acilmasini engellemeli", TalepService_Should_RejectSelfDemand),
             ("TalepService teklif reddetme ve talep iptal akislarini yonetmeli", TalepService_Should_RejectOfferAndCancelDemand),
             ("TalepService talep detayinda yetkisiz ucuncu kullaniciyi engellemeli", TalepService_Should_BlockUnauthorizedDetailAccess),
@@ -40,6 +42,32 @@ internal static class ServiceBehaviorTests
             ("ChatService urun ve talep baglamini mesaj ve konusma ozetinde saklamali", ChatService_Should_PersistProductAndDemandContext),
             ("PlanliGonderimService sehrime gelen urunler sevkiyatini olusturup takipcilere bildirmeli", PlanliGonderimService_Should_CreateAndNotifyFollowers)
         };
+    }
+
+    private static async Task Moderation_Should_BlockSellerReactivation()
+    {
+        var products = new FakeUrunRepository();
+        products.Items.Add(new Urun { Id = 1, SaticiId = "seller", ModerasyonEngelliMi = true, AktifMi = false });
+        var seller = new SaticiProfili { KullaniciId = "seller", MagazaAdi = "Test", AktifMi = true };
+        var service = new UrunService(products, new FakeUrunFavoriRepository(), new FakeSaticiProfiliRepository(seller), new FakeKategoriRepository(), new InMemoryDosyaKaydetService());
+        await AssertThrowsAsync<UnauthorizedAccessException>(() => service.UrunDurumuGuncelleAsync(1, "seller", true));
+        seller.AskiyaAlindiMi = true;
+        await AssertThrowsAsync<UnauthorizedAccessException>(() => service.UrunEkleAsync("seller", new UrunEkleDto()));
+    }
+
+    private static async Task NotificationFailure_Should_KeepCommittedProduct()
+    {
+        var products = new FakeUrunRepository();
+        var seller = new SaticiProfili { KullaniciId = "seller", MagazaAdi = "Test", AktifMi = true };
+        var sellers = new FakeSaticiProfiliRepository(seller);
+        var categories = new FakeKategoriRepository();
+        categories.Items.Add(new Kategori { Id = 1, Adi = "Test" });
+        var follows = new FakeSaticiTakipRepository(sellers);
+        follows.Items.Add(new SaticiTakip { SaticiId = "seller", AliciId = "buyer", BildirimAcikMi = true });
+        var service = new UrunService(products, new FakeUrunFavoriRepository(), sellers, categories, new InMemoryDosyaKaydetService(),
+            saticiTakipRepository: follows, bildirimService: new FakeBildirimService { FailOnCreate = true });
+        var created = await service.UrunEkleAsync("seller", new UrunEkleDto { Adi = "Yeni urun", KategoriId = 1, Fiyat = 20, StokMiktari = 1 });
+        if (!products.Items.Any(p => p.Id == created.Id)) throw new InvalidOperationException("Committed product was removed.");
     }
 
     private static async Task TalepService_Should_RejectSelfDemand()
@@ -201,7 +229,7 @@ internal static class ServiceBehaviorTests
     private static async Task UrunService_Should_ThrowKeyNotFound_AndRollbackOrphanProduct()
     {
         var urunRepo = new FakeUrunRepository();
-        var saticiRepo = new FakeSaticiProfiliRepository(new SaticiProfili { KullaniciId = "seller-1", MagazaAdi = "Test Magaza" });
+        var saticiRepo = new FakeSaticiProfiliRepository(new SaticiProfili { KullaniciId = "seller-1", MagazaAdi = "Test Magaza", AktifMi = true });
         var kategoriRepo = new FakeKategoriRepository();
         kategoriRepo.Items.Add(new Kategori { Id = 1, Adi = "Sut Urunleri" });
 
@@ -387,9 +415,11 @@ internal static class ServiceBehaviorTests
     private sealed class FakeBildirimService : IBildirimService
     {
         public List<BildirimOlusturDto> Created { get; } = new();
+        public bool FailOnCreate { get; set; }
 
         public Task<BildirimDto> BildirimOlusturAsync(BildirimOlusturDto dto)
         {
+            if (FailOnCreate) throw new InvalidOperationException("Simulated notification outage");
             Created.Add(dto);
             return Task.FromResult(new BildirimDto { Id = Created.Count, Tur = dto.Tur, Baslik = dto.Baslik, Mesaj = dto.Mesaj });
         }
@@ -427,7 +457,14 @@ internal static class ServiceBehaviorTests
         public Task<IEnumerable<Urun>> GetAllAsync() => Task.FromResult<IEnumerable<Urun>>(Items);
         public Task<Urun?> GetByIdAsync(object id) => Task.FromResult(Items.FirstOrDefault(x => x.Id == Convert.ToInt32(id)));
         public Task<Urun?> GetByIdForUpdateAsync(int id) => Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
-        public Task<Urun?> GetByIdWithRelationsAsync(int id) => Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
+        public Task<Urun?> GetByIdWithRelationsAsync(int id)
+        {
+            var product = Items.FirstOrDefault(x => x.Id == id);
+            // A persisted product always has a seller FK; provide the fixture's default active seller.
+            if (product != null && product.Satici == null)
+                product.Satici = new SaticiProfili { KullaniciId = product.SaticiId, MagazaAdi = "Fixture seller", AktifMi = true };
+            return Task.FromResult(product);
+        }
         public Task IncrementViewCountAsync(int id)
         {
             var item = Items.FirstOrDefault(x => x.Id == id);
@@ -656,6 +693,7 @@ internal static class ServiceBehaviorTests
 
     private sealed class FakeChatMessageRepository : IChatMessageRepository
     {
+        public Task ValidateMessageContextAsync(string senderId, string receiverId, int? urunId, int? talepId) => Task.CompletedTask;
         public Dictionary<string, ApplicationUser> Users { get; } = new();
         public List<ChatMessage> Messages { get; } = new();
         public int SingleUnreadCalls { get; private set; }

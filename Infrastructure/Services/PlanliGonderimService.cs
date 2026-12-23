@@ -38,7 +38,7 @@ namespace Infrastructure.Services
         public async Task<PlanliGonderimDto> OlusturAsync(string saticiId, PlanliGonderimOlusturDto dto)
         {
             var satici = await _saticiProfiliRepository.GetSaticiWithUserByIdAsync(saticiId);
-            if (satici == null || !satici.AktifMi)
+            if (satici == null || !satici.AktifMi || satici.AskiyaAlindiMi)
             {
                 throw new UnauthorizedAccessException("Planli gonderim olusturmak icin aktif bir satici profiliniz olmalidir.");
             }
@@ -75,7 +75,7 @@ namespace Infrastructure.Services
                 var takipciler = await _saticiTakipRepository.GetFollowersWithNotificationAsync(saticiId);
                 foreach (var takip in takipciler)
                 {
-                    await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                    await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                     {
                         KullaniciId = takip.AliciId,
                         Tur = BildirimTurleri.GonderimPlani,

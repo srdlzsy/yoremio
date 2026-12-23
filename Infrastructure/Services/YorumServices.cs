@@ -72,7 +72,7 @@ namespace Infrastructure.Services
                 };
             }
 
-            if (!urun.AktifMi)
+            if (!SaticiGuard.IsPublic(urun))
             {
                 return new YorumYetkisiDto
                 {

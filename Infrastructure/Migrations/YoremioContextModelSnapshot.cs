@@ -17,9 +17,10 @@ namespace Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.6")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Domain.Entities.AliciProfili", b =>
@@ -216,6 +217,73 @@ namespace Infrastructure.Migrations
                     b.ToTable("ChatMessages");
                 });
 
+            modelBuilder.Entity("Domain.Entities.DestekTalebi", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime>("AlinmaTarihi")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Durum")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Ekran")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTime?>("GuncellemeTarihi")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IlgiliVarlikId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("IlgiliVarlikTuru")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Konu")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("KullaniciId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Mesaj")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Telefon")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<string>("YoneticiNotu")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Durum", "AlinmaTarihi");
+
+                    b.HasIndex("KullaniciId", "AlinmaTarihi");
+
+                    b.ToTable("DestekTalepleri");
+                });
+
             modelBuilder.Entity("Domain.Entities.FiyatAlarmi", b =>
                 {
                     b.Property<int>("Id")
@@ -352,6 +420,10 @@ namespace Infrastructure.Migrations
                         .HasColumnType("character varying(500)");
 
                     b.Property<int?>("UrunId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
@@ -514,6 +586,13 @@ namespace Infrastructure.Migrations
                     b.Property<bool>("AktifMi")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("AramaMetni")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("AskiyaAlindiMi")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Ilce")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -550,7 +629,16 @@ namespace Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.HasKey("KullaniciId");
+
+                    b.HasIndex("AramaMetni");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("AramaMetni"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("AramaMetni"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("VergiNo")
                         .IsUnique();
@@ -821,6 +909,10 @@ namespace Infrastructure.Migrations
                     b.Property<bool>("AktifMi")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("AramaMetni")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("BirimMiktar")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
@@ -847,6 +939,9 @@ namespace Infrastructure.Migrations
                     b.Property<int>("KategoriId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("ModerasyonEngelliMi")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("OlusturmaTarihi")
                         .HasColumnType("timestamp with time zone");
 
@@ -869,10 +964,19 @@ namespace Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<bool>("YeniHasatMi")
                         .HasColumnType("boolean");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AramaMetni");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("AramaMetni"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("AramaMetni"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("KategoriId");
 

@@ -3,12 +3,15 @@ using API.Middlewares;
 using API.Options;
 using Application;
 using Domain.Constants;
+using Domain.Entities;
+using Microsoft.AspNetCore.Identity;
 using Infrastructure;
 using Infrastructure.Hubs;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpLogging;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
@@ -95,9 +98,11 @@ if (!builder.Environment.IsDevelopment())
 
 builder.Services.AddInfrastructure(configuration);
 builder.Services.AddApplicationModule(configuration);
+builder.Services.AddMemoryCache();
 builder.Services.AddSignalR(options =>
 {
     options.MaximumReceiveMessageSize = 8 * 1024;
+    options.AddFilter<ChatRateLimitFilter>();
 });
 builder.Services.AddControllers();
 
@@ -212,6 +217,25 @@ builder.Services.AddAuthentication(options =>
 
     options.Events = new JwtBearerEvents
     {
+        OnTokenValidated = async context =>
+        {
+            var users = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+            var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            var stamp = context.Principal?.FindFirstValue("security_stamp");
+            var user = string.IsNullOrWhiteSpace(userId) ? null : await users.FindByIdAsync(userId);
+            if (user == null || string.IsNullOrEmpty(stamp) || user.SecurityStamp != stamp || await users.IsLockedOutAsync(user))
+            {
+                context.Fail("Oturum gecersiz. Yeniden giris yapin.");
+                return;
+            }
+            if (context.Principal!.IsInRole(ApplicationRoles.Satici))
+            {
+                var sellers = context.HttpContext.RequestServices.GetRequiredService<Domain.Interfaces.ISaticiProfiliRepository>();
+                var seller = await sellers.GetByIdAsync(user.Id);
+                if (seller == null || !seller.AktifMi || seller.AskiyaAlindiMi)
+                    context.Fail("Satici hesabi aktif degil.");
+            }
+        },
         OnMessageReceived = context =>
         {
             var accessToken = context.Request.Query["access_token"];
@@ -276,6 +300,16 @@ if (!app.Environment.IsDevelopment())
 app.UseMiddleware<RequestContextMiddleware>();
 app.UseHttpLogging();
 
+var releaseCommit = configuration["RENDER_GIT_COMMIT"];
+if (releaseCommit is { Length: 40 } && releaseCommit.All(Uri.IsHexDigit))
+{
+    app.Use(async (context, next) =>
+    {
+        context.Response.Headers["X-Release-Commit"] = releaseCommit;
+        await next();
+    });
+}
+
 app.Use(async (context, next) =>
 {
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -312,6 +346,7 @@ static string NormalizeCorsOrigin(string origin)
 
 static void LoadLocalEnvironmentFile()
 {
+    if (string.Equals(Environment.GetEnvironmentVariable("YOREMIO_SKIP_LOCAL_ENV"), "true", StringComparison.OrdinalIgnoreCase)) return;
     var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
     while (directory != null)
     {
@@ -345,7 +380,8 @@ static void LoadLocalEnvironmentFile()
                     value = value[1..^1];
                 }
 
-                Environment.SetEnvironmentVariable(key, value.Trim());
+                if (Environment.GetEnvironmentVariable(key) == null)
+                    Environment.SetEnvironmentVariable(key, value.Trim());
             }
 
             return;
@@ -383,9 +419,9 @@ static void ValidateProductionVerificationConfiguration(IConfiguration configura
     var requireEmail = configuration.GetValue<bool>("Verification:RequireConfirmedEmailForSellerLogin");
     var emailProvider = configuration["Email:Smtp:Provider"];
 
-    if (requireEmail && configuration.GetValue<bool>("Email:Smtp:UseMockSender"))
+    if (configuration.GetValue<bool>("Email:Smtp:UseMockSender"))
     {
-        throw new InvalidOperationException("Production ortaminda email dogrulamasi zorunluysa Email:Smtp:UseMockSender=false olmalidir.");
+        throw new InvalidOperationException("Production ortaminda Email:Smtp:UseMockSender=false olmalidir.");
     }
 
     if (requireEmail && UsesBrevoApiProvider(emailProvider))

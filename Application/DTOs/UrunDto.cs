@@ -19,6 +19,7 @@ namespace Application.DTOs
         public string? Slug { get; set; }
         public DateTime OlusturmaTarihi { get; set; }
         public bool AktifMi { get; set; }
+        public bool ModerasyonEngelliMi { get; set; }
         public int KategoriId { get; set; }
         public string? KategoriAdi { get; set; }
         public string SaticiId { get; set; } = string.Empty;

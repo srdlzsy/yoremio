@@ -41,7 +41,7 @@ namespace Infrastructure.Services
         public async Task<OrtakAlimDto?> GetByIdAsync(int id)
         {
             var entity = await _ortakAlimRepository.GetByIdWithDetailsAsync(id);
-            return entity == null ? null : MapToDto(entity);
+            return entity == null || entity.Satici is not { AktifMi: true, AskiyaAlindiMi: false } ? null : MapToDto(entity);
         }
 
         public async Task<OrtakAlimDto> OlusturAsync(string userId, IReadOnlyCollection<string> roles, OrtakAlimOlusturDto dto)
@@ -59,6 +59,11 @@ namespace Infrastructure.Services
                 }
 
                 hedefSaticiId ??= urun.SaticiId;
+                if (!SaticiGuard.IsPublic(urun)) throw new ArgumentException("Secilen urun yayinda degil.");
+                if (!string.Equals(hedefSaticiId, urun.SaticiId, StringComparison.Ordinal))
+                    throw new ArgumentException("Urun secilen saticiya ait degil.");
+                if (dto.KategoriId.HasValue && dto.KategoriId != urun.KategoriId)
+                    throw new ArgumentException("Kategori secilen urunle uyusmuyor.");
             }
 
             if (string.IsNullOrWhiteSpace(hedefSaticiId))
@@ -67,7 +72,7 @@ namespace Infrastructure.Services
             }
 
             var satici = await _saticiRepository.GetByIdAsync(hedefSaticiId);
-            if (satici == null || !satici.AktifMi)
+            if (satici == null || !satici.AktifMi || satici.AskiyaAlindiMi)
             {
                 throw new KeyNotFoundException("Satici bulunamadi.");
             }
@@ -113,7 +118,7 @@ namespace Infrastructure.Services
                 });
                 await _ortakAlimRepository.SaveChangesAsync();
 
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = hedefSaticiId,
                     Tur = BildirimTurleri.OrtakAlim,
@@ -147,6 +152,8 @@ namespace Infrastructure.Services
                 throw new ArgumentException("Sadece onay bekleyen ortak alimlar acilabilir.");
             }
 
+            SaticiGuard.EnsureActive(await _saticiRepository.GetByIdAsync(saticiId));
+            if (entity.SonKatilimTarihi <= DateTime.UtcNow) throw new ArgumentException("Katilim suresi dolmus ortak alim onaylanamaz.");
             entity.Durum = OrtakAlimDurumlari.Acik;
             entity.GuncellemeTarihi = DateTime.UtcNow;
             _ortakAlimRepository.Update(entity);
@@ -154,7 +161,7 @@ namespace Infrastructure.Services
 
             foreach (var katilim in entity.Katilimlar.Where(k => k.AktifMi))
             {
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = katilim.AliciId,
                     Tur = BildirimTurleri.OrtakAlim,
@@ -192,7 +199,9 @@ namespace Infrastructure.Services
                 throw new ArgumentException("Ortak alimin son katilim tarihi gecmis.");
             }
 
+            SaticiGuard.EnsureActive(await _saticiRepository.GetByIdAsync(entity.SaticiId));
             var miktar = dto?.KatilimMiktari ?? 1;
+            if (miktar < 1 || miktar > 1000) throw new ArgumentException("Katilim miktari 1-1000 arasinda olmalidir.");
             var not = string.IsNullOrWhiteSpace(dto?.Not) ? null : dto!.Not.Trim();
 
             var mevcut = entity.Katilimlar.FirstOrDefault(k => string.Equals(k.AliciId, aliciId, StringComparison.Ordinal));
@@ -229,7 +238,7 @@ namespace Infrastructure.Services
 
             if (hedefYeniTamamlandi)
             {
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = entity.SaticiId,
                     Tur = BildirimTurleri.OrtakAlim,
@@ -298,6 +307,16 @@ namespace Infrastructure.Services
                 throw new ArgumentException("Gecersiz ortak alim durumu. ACIK, TESLIM_EDILDI veya IPTAL kullanin.");
             }
 
+            SaticiGuard.EnsureActive(await _saticiRepository.GetByIdAsync(saticiId));
+            if (entity.Durum == normalized) return MapToDto(entity);
+            if (entity.Durum is OrtakAlimDurumlari.TeslimEdildi or OrtakAlimDurumlari.Iptal)
+                throw new ArgumentException("Sonuclanmis ortak alimin durumu degistirilemez.");
+            if (entity.Durum == OrtakAlimDurumlari.OnayBekliyor && normalized != OrtakAlimDurumlari.Iptal)
+                throw new ArgumentException("Ortak alim once satici tarafindan onaylanmalidir.");
+            if (normalized == OrtakAlimDurumlari.Acik && entity.SonKatilimTarihi <= DateTime.UtcNow)
+                throw new ArgumentException("Suresi dolan ortak alim yeniden acilamaz.");
+            if (normalized == OrtakAlimDurumlari.TeslimEdildi && entity.Durum != OrtakAlimDurumlari.HedefTamamlandi)
+                throw new ArgumentException("Katilimci hedefine ulasmadan teslim edildi olarak isaretlenemez.");
             entity.Durum = normalized;
             entity.GuncellemeTarihi = DateTime.UtcNow;
             _ortakAlimRepository.Update(entity);
@@ -305,7 +324,7 @@ namespace Infrastructure.Services
 
             foreach (var katilim in entity.Katilimlar.Where(k => k.AktifMi))
             {
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = katilim.AliciId,
                     Tur = BildirimTurleri.OrtakAlim,

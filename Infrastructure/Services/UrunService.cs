@@ -5,12 +5,15 @@ using Domain.Entities;
 using Domain.Interfaces;
 using Domain.Models;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.RegularExpressions;
 
 namespace Infrastructure.Services
 {
     public class UrunService : IUrunService
     {
+        private readonly ILogger<UrunService> _logger;
         private readonly IUrunRepository _urunRepository;
         private readonly IUrunFavoriRepository _urunFavoriRepository;
         private readonly ISaticiProfiliRepository _saticiRepository;
@@ -36,8 +39,10 @@ namespace Infrastructure.Services
             IBildirimService? bildirimService = null,
             IStokAlarmiRepository? stokAlarmiRepository = null,
             IOrtakAlimRepository? ortakAlimRepository = null,
-            IPlanliGonderimRepository? planliGonderimRepository = null)
+            IPlanliGonderimRepository? planliGonderimRepository = null,
+            ILogger<UrunService>? logger = null)
         {
+            _logger = logger ?? NullLogger<UrunService>.Instance;
             _urunRepository = urunRepository;
             _urunFavoriRepository = urunFavoriRepository;
             _saticiRepository = saticiRepository;
@@ -58,18 +63,18 @@ namespace Infrastructure.Services
             if (satici == null)
                 throw new KeyNotFoundException("Satıcı bulunamadı.");
 
+            SaticiGuard.EnsureActive(satici);
             var saticiAdi = Slugify(satici.MagazaAdi ?? "bilinmeyen-satici");
             var urun = await UrunKaydetAsync(saticiId, dto);
             var uploadedUrls = new List<string>();
+            Urun created;
 
             try
             {
                 var resimUrlListesi = await DosyalariKaydetAsync(dto.Resimler, saticiAdi, urun.Id, "resimler", uploadedUrls);
                 var videoUrlListesi = await DosyalariKaydetAsync(dto.Videolar, saticiAdi, urun.Id, "videolar", uploadedUrls);
 
-                var created = await _urunRepository.EkleUrunAsync(urun, resimUrlListesi, videoUrlListesi);
-                await TakipcilereYeniUrunBildirAsync(satici, created);
-                return created;
+                created = await _urunRepository.EkleUrunAsync(urun, resimUrlListesi, videoUrlListesi);
             }
             catch
             {
@@ -89,14 +94,18 @@ namespace Infrastructure.Services
                 await _urunRepository.SaveChangesAsync();
                 throw;
             }
+
+            try { await TakipcilereYeniUrunBildirAsync(satici, created); }
+            catch (Exception ex) { _logger.LogError(ex, "Urun kaydedildi fakat takipci bildirimi gonderilemedi. UrunId: {UrunId}", created.Id); }
+            return created;
         }
 
         public async Task<PagedResult<UrunDto>> GetAllUrunlerAsync(UrunQuery query)
         {
-            var urunler = await _urunRepository.QueryAsync(query);
+            var urunler = await _urunRepository.QueryCardsAsync(query);
             return new PagedResult<UrunDto>
             {
-                Items = urunler.Items.Select(MapToDto).ToArray(),
+                Items = urunler.Items.Select(MapCardToDto).ToArray(),
                 Page = urunler.Page,
                 PageSize = urunler.PageSize,
                 TotalCount = urunler.TotalCount
@@ -122,7 +131,7 @@ namespace Infrastructure.Services
 
             if (!string.IsNullOrWhiteSpace(query.UretimSehir) || query.KategoriId.HasValue)
             {
-                var yoreRes = await _urunRepository.QueryAsync(new UrunQuery
+                var yoreRes = await GetAllUrunlerAsync(new UrunQuery
                 {
                     KategoriId = query.KategoriId,
                     UretimSehir = query.UretimSehir,
@@ -132,12 +141,12 @@ namespace Infrastructure.Services
                     PageSize = 4,
                     Sort = "top_rated"
                 });
-                ayniYoreden = yoreRes.Items.Select(MapToDto).ToArray();
+                ayniYoreden = yoreRes.Items.ToArray();
             }
 
             if (!string.IsNullOrWhiteSpace(hedefSehir))
             {
-                var deliveryRes = await _urunRepository.QueryAsync(new UrunQuery
+                var deliveryRes = await GetAllUrunlerAsync(new UrunQuery
                 {
                     TeslimatSehir = hedefSehir,
                     KategoriId = query.KategoriId,
@@ -147,24 +156,24 @@ namespace Infrastructure.Services
                     PageSize = 4,
                     Sort = "relevance"
                 });
-                sehreGonderim = deliveryRes.Items.Select(MapToDto).ToArray();
+                sehreGonderim = deliveryRes.Items.ToArray();
             }
 
             if (!string.IsNullOrWhiteSpace(query.Q) || query.KategoriId.HasValue)
             {
-                var outOfStockRes = await _urunRepository.QueryAsync(new UrunQuery
+                var outOfStockRes = await GetAllUrunlerAsync(new UrunQuery
                 {
                     Q = query.Q,
                     KategoriId = query.KategoriId,
                     SadeceAktif = true,
                     SadeceStoktaOlanlar = false,
+                    SadeceStoguTukenenler = true,
                     Page = 1,
                     PageSize = 4,
                     Sort = "top_rated"
                 });
                 stoguTukenen = outOfStockRes.Items
                     .Where(u => u.StokMiktari <= 0)
-                    .Select(MapToDto)
                     .ToArray();
             }
 
@@ -273,7 +282,7 @@ namespace Infrastructure.Services
         public async Task<bool> FavoriyeEkleAsync(string kullaniciId, int urunId)
         {
             var urun = await _urunRepository.GetByIdWithRelationsAsync(urunId);
-            if (urun == null || !urun.AktifMi)
+            if (urun == null || !SaticiGuard.IsPublic(urun))
                 throw new KeyNotFoundException("Ürün bulunamadı.");
 
             var mevcutFavori = await _urunFavoriRepository.GetByKullaniciVeUrunAsync(kullaniciId, urunId);
@@ -302,7 +311,7 @@ namespace Infrastructure.Services
         public async Task<UrunDto?> GetUrunByIdAsync(int urunId, bool incrementView = false)
         {
             var urun = await _urunRepository.GetByIdWithRelationsAsync(urunId);
-            if (urun == null)
+            if (urun == null || !SaticiGuard.IsPublic(urun))
                 return null;
 
             var dto = MapToDto(urun);
@@ -321,6 +330,7 @@ namespace Infrastructure.Services
             if (satici == null)
                 throw new KeyNotFoundException("Satıcı bulunamadı.");
 
+            SaticiGuard.EnsureActive(satici);
             var saticiAdi = Slugify(satici.MagazaAdi ?? "bilinmeyen-satici");
             var urun = await _urunRepository.GetByIdForUpdateAsync(urunId);
             if (urun == null)
@@ -378,22 +388,32 @@ namespace Infrastructure.Services
             if (dto.GonderimSehirleri is not null)
                 urun.GonderimSehirleri = string.IsNullOrWhiteSpace(dto.GonderimSehirleri) ? null : dto.GonderimSehirleri.Trim();
 
-            if (dto.Resimler is { Count: > 0 })
+            var uploadedUrls = new List<string>();
+            try
             {
-                var resimUrlListesi = await DosyalariKaydetAsync(dto.Resimler, saticiAdi, urun.Id, "resimler");
-                foreach (var url in resimUrlListesi)
-                    urun.Resimler.Add(new UrunResim { Url = url });
-            }
+                if (dto.Resimler is { Count: > 0 })
+                {
+                    var resimUrlListesi = await DosyalariKaydetAsync(dto.Resimler, saticiAdi, urun.Id, "resimler", uploadedUrls);
+                    foreach (var url in resimUrlListesi)
+                        urun.Resimler.Add(new UrunResim { Url = url });
+                }
 
-            if (dto.Videolar is { Count: > 0 })
+                if (dto.Videolar is { Count: > 0 })
+                {
+                    var videoUrlListesi = await DosyalariKaydetAsync(dto.Videolar, saticiAdi, urun.Id, "videolar", uploadedUrls);
+                    foreach (var url in videoUrlListesi)
+                        urun.Videolar.Add(new UrunVideo { Url = url });
+                }
+
+                urun.GuncellemeTarihi = DateTime.UtcNow;
+                await _urunRepository.SaveChangesAsync();
+
+            }
+            catch
             {
-                var videoUrlListesi = await DosyalariKaydetAsync(dto.Videolar, saticiAdi, urun.Id, "videolar");
-                foreach (var url in videoUrlListesi)
-                    urun.Videolar.Add(new UrunVideo { Url = url });
+                foreach (var url in uploadedUrls) await TryDeleteMediaAsync(url);
+                throw;
             }
-
-            urun.GuncellemeTarihi = DateTime.UtcNow;
-            await _urunRepository.SaveChangesAsync();
 
             if (dto.Fiyat.HasValue && dto.Fiyat.Value < eskiFiyat)
             {
@@ -405,18 +425,23 @@ namespace Infrastructure.Services
                 await StokAlarmlariniTetikleAsync(urun.Id, urun.Adi, urun.StokMiktari);
             }
 
-            return await GetUrunByIdAsync(urunId) ?? MapToDto(urun);
+            return MapToDto(urun);
         }
 
         public async Task<IReadOnlyCollection<UrunDto>> TopluStokGuncelleAsync(string saticiId, TopluStokGuncelleDto dto)
         {
+            SaticiGuard.EnsureActive(await _saticiRepository.GetByIdAsync(saticiId));
             var results = new List<UrunDto>();
             var fiyatDusulenler = new List<(int UrunId, string UrunAdi, decimal YeniFiyat)>();
             var stoguGelenler = new List<(int UrunId, string UrunAdi, int YeniStok)>();
 
+            if (dto.Kalemler.Count is < 1 or > 100) throw new ArgumentException("Bir istekte 1-100 urun guncellenebilir.");
+            var ids = dto.Kalemler.Select(k => k.UrunId).ToArray();
+            if (ids.Distinct().Count() != ids.Length) throw new ArgumentException("Ayni urun birden fazla kez gonderilemez.");
+            var products = (await _urunRepository.GetByIdsForUpdateAsync(ids)).ToDictionary(u => u.Id);
             foreach (var kalem in dto.Kalemler)
             {
-                var urun = await _urunRepository.GetByIdForUpdateAsync(kalem.UrunId);
+                products.TryGetValue(kalem.UrunId, out var urun);
                 if (urun == null)
                     throw new KeyNotFoundException($"Ürün bulunamadı. UrunId: {kalem.UrunId}");
 
@@ -471,7 +496,7 @@ namespace Infrastructure.Services
                 throw new InvalidOperationException("Fiyat alarm servisi yapilandirilmamis.");
 
             var urun = await _urunRepository.GetByIdWithRelationsAsync(urunId);
-            if (urun == null || !urun.AktifMi)
+            if (urun == null || !SaticiGuard.IsPublic(urun))
                 throw new KeyNotFoundException("Ürün bulunamadı.");
 
             if (string.Equals(urun.SaticiId, aliciId, StringComparison.Ordinal))
@@ -526,6 +551,7 @@ namespace Infrastructure.Services
 
         public async Task<bool> UrunSilAsync(int urunId, string saticiId)
         {
+            SaticiGuard.EnsureActive(await _saticiRepository.GetByIdAsync(saticiId));
             var urun = await _urunRepository.GetByIdForUpdateAsync(urunId);
             if (urun == null)
                 throw new KeyNotFoundException("Ürün bulunamadı.");
@@ -543,7 +569,7 @@ namespace Infrastructure.Services
             {
                 foreach (var url in medyaUrlleri)
                 {
-                    await _dosyaKaydetService.SilDosyaAsync(url);
+                    await TryDeleteMediaAsync(url);
                 }
             }
 
@@ -559,6 +585,9 @@ namespace Infrastructure.Services
             if (!string.Equals(urun.SaticiId, saticiId, StringComparison.Ordinal))
                 throw new UnauthorizedAccessException("Bu ürün üzerinde işlem yetkiniz yok.");
 
+            SaticiGuard.EnsureActive(await _saticiRepository.GetByIdAsync(saticiId));
+            if (aktifMi && urun.ModerasyonEngelliMi)
+                throw new UnauthorizedAccessException("Urun yonetici tarafindan kapatildi; yeniden yayin icin yonetici onayi gerekir.");
             urun.AktifMi = aktifMi;
             urun.GuncellemeTarihi = DateTime.UtcNow;
 
@@ -568,6 +597,7 @@ namespace Infrastructure.Services
 
         public async Task<bool> UrunResimSilAsync(int urunId, int resimId, string saticiId)
         {
+            SaticiGuard.EnsureActive(await _saticiRepository.GetByIdAsync(saticiId));
             var urun = await _urunRepository.GetByIdForUpdateAsync(urunId);
             if (urun == null)
                 throw new KeyNotFoundException("Ürün bulunamadı.");
@@ -579,13 +609,15 @@ namespace Infrastructure.Services
             if (resim == null)
                 throw new KeyNotFoundException("Resim bulunamadı.");
 
-            await _dosyaKaydetService.SilDosyaAsync(resim.Url);
             urun.Resimler.Remove(resim);
-            return await _urunRepository.SaveChangesAsync();
+            var removed = await _urunRepository.SaveChangesAsync();
+            if (removed) await TryDeleteMediaAsync(resim.Url);
+            return removed;
         }
 
         public async Task<bool> UrunVideoSilAsync(int urunId, int videoId, string saticiId)
         {
+            SaticiGuard.EnsureActive(await _saticiRepository.GetByIdAsync(saticiId));
             var urun = await _urunRepository.GetByIdForUpdateAsync(urunId);
             if (urun == null)
                 throw new KeyNotFoundException("Ürün bulunamadı.");
@@ -597,9 +629,10 @@ namespace Infrastructure.Services
             if (video == null)
                 throw new KeyNotFoundException("Video bulunamadı.");
 
-            await _dosyaKaydetService.SilDosyaAsync(video.Url);
             urun.Videolar.Remove(video);
-            return await _urunRepository.SaveChangesAsync();
+            var removed = await _urunRepository.SaveChangesAsync();
+            if (removed) await TryDeleteMediaAsync(video.Url);
+            return removed;
         }
 
         public async Task<Urun?> EkleMedyaToUrunAsync(int urunId, List<string> resimUrlListesi, List<string> videoUrlListesi)
@@ -646,6 +679,7 @@ namespace Infrastructure.Services
                 Slug = $"{Slugify(urun.Adi)}-{urun.Id}",
                 OlusturmaTarihi = urun.OlusturmaTarihi,
                 AktifMi = urun.AktifMi,
+                ModerasyonEngelliMi = urun.ModerasyonEngelliMi,
                 KategoriId = urun.KategoriId,
                 KategoriAdi = urun.Kategori?.Adi,
                 SaticiId = urun.SaticiId,
@@ -681,6 +715,14 @@ namespace Infrastructure.Services
                 Resimler = urun.Resimler?.Select(r => new UrunResimDto { Id = r.Id, Url = r.Url }).ToList(),
                 Videolar = urun.Videolar?.Select(v => new UrunVideoDto { Id = v.Id, Url = v.Url }).ToList()
             };
+        }
+
+        private static UrunDto MapCardToDto(UrunListeOgesi item)
+        {
+            var dto = MapToDto(item.Urun);
+            dto.OrtalamaPuan = Math.Round(item.OrtalamaPuan, 1);
+            dto.ToplamPuan = item.ToplamPuan; dto.ToplamYorum = item.ToplamYorum; dto.ToplamFavori = item.ToplamFavori;
+            return dto;
         }
 
         private async Task<Urun> UrunKaydetAsync(string saticiId, UrunEkleDto dto)
@@ -719,7 +761,7 @@ namespace Infrastructure.Services
                 throw new InvalidOperationException("Stok alarm servisi yapilandirilmamis.");
 
             var urun = await _urunRepository.GetByIdWithRelationsAsync(urunId);
-            if (urun == null || !urun.AktifMi)
+            if (urun == null || !SaticiGuard.IsPublic(urun))
                 throw new KeyNotFoundException("Ürün bulunamadı.");
 
             if (string.Equals(urun.SaticiId, aliciId, StringComparison.Ordinal))
@@ -784,7 +826,7 @@ namespace Infrastructure.Services
                 alarm.SonTetiklemeTarihi = DateTime.UtcNow;
                 _stokAlarmiRepository.Update(alarm);
 
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = alarm.AliciId,
                     Tur = BildirimTurleri.StokAlarmi,
@@ -830,7 +872,7 @@ namespace Infrastructure.Services
 
             foreach (var takipci in takipciler)
             {
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = takipci.AliciId,
                     Tur = bildirimTuru,
@@ -858,7 +900,7 @@ namespace Infrastructure.Services
                 alarm.SonTetiklemeTarihi = DateTime.UtcNow;
                 _fiyatAlarmiRepository.Update(alarm);
 
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = alarm.AliciId,
                     Tur = BildirimTurleri.FiyatAlarmi,
@@ -911,6 +953,12 @@ namespace Infrastructure.Services
             }
 
             return urlListesi;
+        }
+
+        private async Task TryDeleteMediaAsync(string url)
+        {
+            try { await _dosyaKaydetService.SilDosyaAsync(url); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Medya temizligi basarisiz. Url: {Url}", url); }
         }
 
         private static string Slugify(string text)

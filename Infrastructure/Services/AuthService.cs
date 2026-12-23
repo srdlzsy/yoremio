@@ -100,7 +100,7 @@ namespace Infrastructure.Services
                 }
                 catch (Exception ex)
                 {
-                    deliveryFailures.Add("Email: " + ex.Message);
+                    deliveryFailures.Add("Dogrulama e-postasi su anda gonderilemedi.");
                     _logger.LogWarning(
                         ex,
                         "Satici email dogrulama mesaji gonderilemedi. UserId: {UserId}, Email: {Email}",
@@ -197,6 +197,13 @@ namespace Infrastructure.Services
                 return (false, null, "Email dogrulanmamis.");
             }
 
+            if (userRoles.Contains(ApplicationRoles.Satici))
+            {
+                var seller = await _saticiProfiliRepository.GetByIdAsync(user.Id);
+                if (seller == null || !seller.AktifMi || seller.AskiyaAlindiMi)
+                    return (false, null, "Satici hesabi aktif degil.");
+            }
+
             var token = user.JwtGenerateToken(_configuration, userRoles);
             return (true, token, null);
         }
@@ -232,7 +239,8 @@ namespace Infrastructure.Services
             }
             catch (Exception ex)
             {
-                return (false, "Dogrulama mesaji gonderilemedi: " + ex.Message);
+                _logger.LogError(ex, "Email dogrulama mesaji yeniden gonderilemedi. UserId: {UserId}", user.Id);
+                return (false, "Dogrulama mesaji su anda gonderilemedi. Daha sonra tekrar deneyin.");
             }
         }
 
@@ -269,7 +277,7 @@ namespace Infrastructure.Services
 
             if (await _userManager.IsEmailConfirmedAsync(user))
             {
-                return (true, user.Id);
+                return (false, null);
             }
 
             if (await _userManager.IsLockedOutAsync(user))

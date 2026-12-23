@@ -10,7 +10,7 @@ namespace Infrastructure.Services
     {
         private const int MaxMessageLength = 1000;
         private const int MaxConversationPageSize = 100;
-        private const int ConversationScanLimit = 5000;
+        private const int ConversationScanLimit = int.MaxValue;
 
         private readonly IChatMessageRepository _chatMessageRepository;
         private readonly IBildirimService _bildirimService;
@@ -57,6 +57,8 @@ namespace Infrastructure.Services
                 throw new KeyNotFoundException("Alıcı kullanıcı bulunamadı.");
             }
 
+            await _chatMessageRepository.ValidateMessageContextAsync(senderId, receiverId, urunId, talepId);
+
             var entity = new ChatMessage
             {
                 SenderId = senderId,
@@ -76,7 +78,7 @@ namespace Infrastructure.Services
                     ? $"/urunler/{urunId.Value}"
                     : $"/chat/{senderId}";
 
-            await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+            await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
             {
                 KullaniciId = receiverId,
                 Tur = BildirimTurleri.Mesaj,

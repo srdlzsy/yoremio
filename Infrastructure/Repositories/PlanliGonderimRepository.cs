@@ -38,7 +38,7 @@ namespace Infrastructure.Repositories
             var now = DateTime.UtcNow;
 
             var query = BuildDetailsQuery()
-                .Where(p => p.AktifMi && p.GonderimTarihi >= now.AddDays(-1));
+                .Where(p => p.AktifMi && p.Satici != null && p.Satici.AktifMi && !p.Satici.AskiyaAlindiMi && p.GonderimTarihi >= now.AddDays(-1));
 
             if (!string.IsNullOrWhiteSpace(hedefSehir))
             {

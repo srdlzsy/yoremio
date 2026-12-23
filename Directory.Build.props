@@ -1,4 +1,9 @@
 <Project>
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'API'">
     <!-- API çıktısını ayrı klasöre alarak çalışan süreçlerin kilitlediği varsayılan bin/obj çatışmasını önlüyoruz. -->
     <BaseOutputPath>$(MSBuildThisFileDirectory)artifacts\api-build\bin\</BaseOutputPath>

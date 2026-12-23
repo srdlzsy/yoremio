@@ -10,6 +10,12 @@ using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Text;
 
+if (args.Any(a => string.Equals(a, "--postgres", StringComparison.OrdinalIgnoreCase)))
+{
+    await PostgresIntegrationTests.RunAsync();
+    return;
+}
+
 if (args.Any(a => string.Equals(a, "--chat-e2e", StringComparison.OrdinalIgnoreCase)))
 {
     await ChatE2eRunner.RunAsync();

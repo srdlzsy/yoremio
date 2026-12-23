@@ -14,6 +14,8 @@ namespace Domain.Entities
         [StringLength(100)]
         public string MagazaAdi { get; set; } = null!;
 
+        public string AramaMetni { get; set; } = string.Empty;
+
         [Required]
         [StringLength(20)]
         public string VergiNo { get; set; } = null!;
@@ -45,6 +47,11 @@ namespace Domain.Entities
         public DateTime KayitTarihi { get; set; } = DateTime.UtcNow;
 
         public bool AktifMi { get; set; } = false;
+
+        public bool AskiyaAlindiMi { get; set; }
+
+        [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+        public int Version { get; set; } = 1;
 
         [StringLength(20)]
         public string PaketTuru { get; set; } = Domain.Constants.SaticiPaketTurleri.Ucretsiz;

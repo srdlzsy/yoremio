@@ -118,7 +118,7 @@ namespace Infrastructure.Services
                 return null;
             }
 
-            var urunler = (await _urunRepository.FindAsync(u => u.SaticiId == saticiId && u.AktifMi)).ToList();
+            var urunler = (await _urunRepository.FindAsync(u => u.SaticiId == saticiId && u.AktifMi && !u.ModerasyonEngelliMi)).ToList();
 
             var toplamPuan = urunler.Sum(u => u.Puanlar.Count);
             var toplamYorum = urunler.Sum(u => u.Yorumlar.Count(y => y.AktifMi));
@@ -186,7 +186,7 @@ namespace Infrastructure.Services
             }
 
             var satici = await _saticiRepo.GetByIdAsync(saticiId);
-            if (satici is null || !satici.AktifMi)
+            if (satici is null || !satici.AktifMi || satici.AskiyaAlindiMi)
             {
                 throw new KeyNotFoundException("Satici bulunamadi.");
             }
@@ -259,6 +259,7 @@ namespace Infrastructure.Services
                 KapakResimUrl = satici.KapakResimUrl,
                 KayitTarihi = satici.KayitTarihi,
                 AktifMi = satici.AktifMi,
+                AskiyaAlindiMi = satici.AskiyaAlindiMi,
                 PaketTuru = satici.PaketTuru,
                 DogrulanmisSatici = IsSellerVerified(satici),
                 EpostaDogrulandi = satici.Kullanici?.EmailConfirmed == true,

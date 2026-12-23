@@ -16,6 +16,7 @@ namespace Application.DTOs
         public string? KapakResimUrl { get; set; }
         public DateTime KayitTarihi { get; set; }
         public bool AktifMi { get; set; }
+        public bool AskiyaAlindiMi { get; set; }
         public string PaketTuru { get; set; } = Domain.Constants.SaticiPaketTurleri.Ucretsiz;
         public bool DogrulanmisSatici { get; set; }
         public bool EpostaDogrulandi { get; set; }

@@ -207,7 +207,7 @@ namespace API.Controllers
         private async Task TryActivateVerifiedSellerAsync(string userId)
         {
             var satici = await _saticiProfiliService.GetSaticiWithUserByIdAsync(userId);
-            if (satici?.Kullanici is null || satici.AktifMi)
+            if (satici?.Kullanici is null || satici.AktifMi || satici.AskiyaAlindiMi)
             {
                 return;
             }

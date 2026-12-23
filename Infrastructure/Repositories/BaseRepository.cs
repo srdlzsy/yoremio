@@ -36,7 +36,10 @@ namespace Infrastructure.Repositories
         }
         public virtual void Update(T entity)
         {
-            _dbSet.Update(entity);
+            // Existing tracked children keep their actual state; do not mark an entire loaded graph as modified.
+            var entry = _context.Entry(entity);
+            if (entry.State == EntityState.Detached) _dbSet.Attach(entity);
+            entry.State = EntityState.Modified;
 
         }
 

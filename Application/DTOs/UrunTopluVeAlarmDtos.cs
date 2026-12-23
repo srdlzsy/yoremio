@@ -21,6 +21,7 @@ namespace Application.DTOs
     {
         [Required(ErrorMessage = "En az bir urun kalemi gonderilmelidir.")]
         [MinLength(1, ErrorMessage = "En az bir urun kalemi gonderilmelidir.")]
+        [MaxLength(100, ErrorMessage = "Bir istekte en fazla 100 urun guncellenebilir.")]
         public List<TopluStokKalemiDto> Kalemler { get; set; } = new();
     }
 

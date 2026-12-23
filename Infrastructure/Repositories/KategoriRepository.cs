@@ -30,7 +30,7 @@ namespace Infrastructure.Repositories
         {
             return await _context.Set<Urun>()
                 .AsNoTracking()
-                .Where(u => u.AktifMi)
+                .Where(u => u.AktifMi && !u.ModerasyonEngelliMi && u.Satici.AktifMi && !u.Satici.AskiyaAlindiMi)
                 .GroupBy(u => u.KategoriId)
                 .ToDictionaryAsync(g => g.Key, g => g.Count());
         }

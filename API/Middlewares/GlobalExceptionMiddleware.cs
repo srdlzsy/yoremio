@@ -25,6 +25,8 @@ namespace API.Middlewares
             {
                 UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Yetkisiz işlem", true),
                 KeyNotFoundException => (StatusCodes.Status404NotFound, "Kayıt bulunamadı", true),
+                Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Kayit degisti, sayfayi yenileyip tekrar deneyin", false),
+                ArgumentException { InnerException: Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException } => (StatusCodes.Status409Conflict, "Kayit degisti, sayfayi yenileyip tekrar deneyin", false),
                 ArgumentException => (StatusCodes.Status400BadRequest, "Geçersiz istek", true),
                 _ => (StatusCodes.Status500InternalServerError, "Sunucu hatası", false)
             };

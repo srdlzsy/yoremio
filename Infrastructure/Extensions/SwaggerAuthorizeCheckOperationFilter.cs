@@ -1,34 +1,19 @@
-﻿using Microsoft.OpenApi.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
-using System.Collections.Generic;
-using System.Linq;
 
-public class SwaggerAuthorizeCheckOperationFilter : IOperationFilter
+public sealed class SwaggerAuthorizeCheckOperationFilter : IOperationFilter
 {
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
-        var hasAuthorize = (context.MethodInfo?.DeclaringType?.GetCustomAttributes(true)
-                            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
-                            .Any() ?? false)
-                         || (context.MethodInfo?.GetCustomAttributes(true)
-                            .OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>()
-                            .Any() ?? false);
-
-        if (!hasAuthorize) return;
-
-        if (operation.Security == null)
-        {
-            operation.Security = new List<OpenApiSecurityRequirement>();
-        }
-
-        var bearerScheme = new OpenApiSecurityScheme
-        {
-            Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
-        };
-
-        operation.Security.Add(new OpenApiSecurityRequirement
-        {
-            [bearerScheme] = new string[] { }
-        });
+        var method = context.MethodInfo;
+        var hasAuthorize = method.IsDefined(typeof(AuthorizeAttribute), true)
+            || (method.DeclaringType?.IsDefined(typeof(AuthorizeAttribute), true) ?? false);
+        var anonymous = method.IsDefined(typeof(AllowAnonymousAttribute), true)
+            || (method.DeclaringType?.IsDefined(typeof(AllowAnonymousAttribute), true) ?? false);
+        if (!hasAuthorize || anonymous) return;
+        operation.Security ??= new List<OpenApiSecurityRequirement>();
+        var bearer = new OpenApiSecuritySchemeReference("Bearer", context.Document);
+        operation.Security.Add(new OpenApiSecurityRequirement { [bearer] = new List<string>() });
     }
 }

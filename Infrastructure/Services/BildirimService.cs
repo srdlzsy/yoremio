@@ -2,6 +2,10 @@ using Application.DTOs;
 using Application.Interfaces;
 using Domain.Entities;
 using Domain.Interfaces;
+using Infrastructure.Persistence;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Services
 {
@@ -10,15 +14,30 @@ namespace Infrastructure.Services
         private const int MaxTitleLength = 120;
         private const int MaxMessageLength = 500;
 
+        private readonly ILogger<BildirimService> _logger;
+        private readonly YoremioContext? _db;
         private readonly IBildirimRepository _bildirimRepository;
         private readonly IBildirimRealtimeDispatcher? _realtimeDispatcher;
 
         public BildirimService(
             IBildirimRepository bildirimRepository,
-            IBildirimRealtimeDispatcher? realtimeDispatcher = null)
+            IBildirimRealtimeDispatcher? realtimeDispatcher = null,
+            ILogger<BildirimService>? logger = null, YoremioContext? db = null)
         {
+            _logger = logger ?? NullLogger<BildirimService>.Instance;
+            _db = db;
             _bildirimRepository = bildirimRepository;
             _realtimeDispatcher = realtimeDispatcher;
+        }
+
+        public async Task GuvenliBildirimGonderAsync(BildirimOlusturDto dto)
+        {
+            try { await BildirimOlusturAsync(dto); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Islem tamamlandi fakat bildirim kaydedilemedi. UserId: {UserId}, EntityType: {EntityType}, EntityId: {EntityId}",
+                    dto.KullaniciId, dto.IlgiliVarlikTuru, dto.IlgiliVarlikId);
+            }
         }
 
         public async Task<BildirimDto> BildirimOlusturAsync(BildirimOlusturDto dto)
@@ -61,7 +80,12 @@ namespace Infrastructure.Services
             };
 
             await _bildirimRepository.AddAsync(bildirim);
-            await _bildirimRepository.SaveChangesAsync();
+            try { await _bildirimRepository.SaveChangesAsync(); }
+            catch
+            {
+                if (_db != null) _db.Entry(bildirim).State = EntityState.Detached;
+                throw;
+            }
 
             var dtoResult = MapToDto(bildirim);
             if (_realtimeDispatcher != null)
@@ -113,7 +137,12 @@ namespace Infrastructure.Services
             }
 
             bildirim.OkunmaTarihi ??= DateTime.UtcNow;
-            await _bildirimRepository.SaveChangesAsync();
+            try { await _bildirimRepository.SaveChangesAsync(); }
+            catch
+            {
+                if (_db != null) _db.Entry(bildirim).State = EntityState.Detached;
+                throw;
+            }
 
             var dtoResult = MapToDto(bildirim);
             if (_realtimeDispatcher != null)

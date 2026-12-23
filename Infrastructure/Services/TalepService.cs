@@ -35,7 +35,7 @@ namespace Infrastructure.Services
         public async Task<TalepDto> TalepOlusturAsync(string aliciId, TalepOlusturDto dto)
         {
             var urun = await _urunRepository.GetByIdWithRelationsAsync(dto.UrunId);
-            if (urun == null || !urun.AktifMi)
+            if (urun == null || !SaticiGuard.IsPublic(urun))
             {
                 throw new KeyNotFoundException("Urun bulunamadi.");
             }
@@ -64,7 +64,7 @@ namespace Infrastructure.Services
             var created = await _talepRepository.GetByIdWithDetailsAsync(talep.Id) ?? talep;
             if (!string.IsNullOrWhiteSpace(urun.SaticiId))
             {
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = urun.SaticiId,
                     Tur = BildirimTurleri.Talep,
@@ -270,6 +270,9 @@ namespace Infrastructure.Services
                 throw new UnauthorizedAccessException("Bu talep icin teklif verme yetkiniz yok.");
             }
 
+            if (_saticiProfiliRepository != null)
+                SaticiGuard.EnsureActive(await _saticiProfiliRepository.GetByIdAsync(saticiId));
+
             var gonderimSehir = string.IsNullOrWhiteSpace(dto.GonderimSehir) ? null : dto.GonderimSehir.Trim();
             if (gonderimSehir == null && _saticiProfiliRepository != null)
             {
@@ -350,7 +353,6 @@ namespace Infrastructure.Services
             }
 
             teklif.Talep.Durum = TalepDurumlari.Anlasildi;
-            teklif.Talep.Version += 1;
             teklif.Talep.GuncellemeTarihi = DateTime.UtcNow;
 
             foreach (var item in teklif.Talep.Teklifler)
@@ -364,7 +366,7 @@ namespace Infrastructure.Services
 
             var updatedTalep = await _talepRepository.GetByIdWithDetailsAsync(teklif.TalepId) ?? teklif.Talep;
             var urunBasligi = ResolveTalepBasligi(teklif.Talep);
-            await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+            await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
             {
                 KullaniciId = teklif.SaticiId,
                 Tur = BildirimTurleri.Teklif,
@@ -410,7 +412,7 @@ namespace Infrastructure.Services
 
             var updatedTalep = await _talepRepository.GetByIdWithDetailsAsync(teklif.TalepId) ?? teklif.Talep;
             var urunBasligi = ResolveTalepBasligi(teklif.Talep);
-            await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+            await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
             {
                 KullaniciId = teklif.SaticiId,
                 Tur = BildirimTurleri.Teklif,
@@ -456,7 +458,7 @@ namespace Infrastructure.Services
 
             if (!string.IsNullOrWhiteSpace(talep.Urun?.SaticiId))
             {
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = talep.Urun.SaticiId,
                     Tur = BildirimTurleri.Talep,
@@ -648,7 +650,7 @@ namespace Infrastructure.Services
 
             foreach (var eslesme in eslesmeKayitlari)
             {
-                await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+                await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
                 {
                     KullaniciId = eslesme.SaticiId,
                     Tur = BildirimTurleri.Talep,
@@ -664,7 +666,7 @@ namespace Infrastructure.Services
         private async Task TeklifBildirimiGonderAsync(Talep talep, TalepTeklif teklif)
         {
             var urunBasligi = ResolveTalepBasligi(talep);
-            await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+            await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
             {
                 KullaniciId = talep.AliciId,
                 Tur = BildirimTurleri.Teklif,
@@ -694,7 +696,7 @@ namespace Infrastructure.Services
             _fiyatAlarmiRepository.Update(alarm);
             await _fiyatAlarmiRepository.SaveChangesAsync();
 
-            await _bildirimService.BildirimOlusturAsync(new BildirimOlusturDto
+            await _bildirimService.GuvenliBildirimGonderAsync(new BildirimOlusturDto
             {
                 KullaniciId = talep.AliciId,
                 Tur = BildirimTurleri.FiyatAlarmi,

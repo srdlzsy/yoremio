@@ -35,4 +35,28 @@ namespace Application.DTOs
         public string TalepId { get; set; } = string.Empty;
         public DateTime AlinmaTarihi { get; set; }
     }
+
+    public sealed class DestekTalepDetayDto : DestekTalepAlindiDto
+    {
+        public string? KullaniciId { get; set; }
+        public string Konu { get; set; } = string.Empty;
+        public string Mesaj { get; set; } = string.Empty;
+        public string? Email { get; set; }
+        public string? Telefon { get; set; }
+        public string? Ekran { get; set; }
+        public string? IlgiliVarlikTuru { get; set; }
+        public string? IlgiliVarlikId { get; set; }
+        public string Durum { get; set; } = string.Empty;
+        public string? YoneticiNotu { get; set; }
+        public DateTime? GuncellemeTarihi { get; set; }
+    }
+
+    public sealed class DestekDurumGuncelleDto
+    {
+        [Required]
+        [RegularExpression("^(ACIK|ISLEMDE|COZULDU)$")]
+        public string Durum { get; set; } = string.Empty;
+        [MaxLength(2000)]
+        public string? YoneticiNotu { get; set; }
+    }
 }
