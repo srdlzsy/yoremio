@@ -47,7 +47,7 @@ namespace API.Controllers
                 Id = p.Id,
                 UrunId = p.UrunId,
                 KullaniciId = p.KullaniciId,
-                KullaniciAdi = p.Kullanici?.UserName,
+                KullaniciAdi = p.Kullanici?.PublicName(),
                 PuanDegeri = p.PuanDegeri,
                 PuanTarihi = p.PuanTarihi
             });

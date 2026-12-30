@@ -351,7 +351,11 @@ Not: Kategori oluşturma/güncelleme/silme endpointleri `ADMIN` rolü ister. Sat
 1. Local/session storage içinde token var mı bakılır.
 2. Token varsa `GET /api/Auth/me` çağrılır.
 3. Başarılıysa kullanıcı state'i kurulur: `userId`, `email`, `role`, doğrulama durumları.
-4. Başarısızsa token temizlenir ve anonim state'e düşülür.
+4. HTTP 401 dönerse oturum bilgisi silinir. Geçici bağlantı hatalarında oturum bilgisi korunur.
+
+Alıcı kaydından sonra e-posta kodu beklenmeden giriş yapılır. Üretici kaydında doğrulama gerekliliğini `verification.requireConfirmedEmailForSellerLogin` belirler. Kayıt yanıtında `verificationMessageSent` değeri false ise kullanıcı doğrulama ekranından tekrar kod isteyebilir.
+
+Yorum, puan ve talep ekranları kullanıcı adı e-posta şeklindeyse “Yöremio üyesi” gösterir. Sohbet listesi karşı hesabın e-postasını döndürmez.
 
 `GET /api/Auth/me` response:
 

@@ -100,6 +100,11 @@ internal static class PostgresIntegrationTests
                 Check(cards.TotalCount == 1 && cards.Items.Single().ToplamPuan == 1 && cards.Items.Single().ToplamYorum == 1,
                     "Turkce arama ve SQL kart ozetleri");
                 var catalog = sp.GetRequiredService<IUrunService>();
+                var details = await catalog.GetUrunByIdAsync(product.Id);
+                Check(details?.Yorumlar.Single().KullaniciAdi == "Yöremio üyesi" &&
+                    details.Puanlar.Single().KullaniciAdi == "Yöremio üyesi" &&
+                    new ApplicationUser { UserName = "yerel_alici" }.PublicName() == "yerel_alici",
+                    "Herkese açık yorum ve puanlarda e-posta adresi yerine takma ad döner");
                 Check((await catalog.GetActiveOriginsAsync()).Single() == new AppOriginDto("Bursa", 1),
                     "Üretim şehri belirtilmezse mağaza şehri kullanılır");
                 product.UretimSehir = " İZMİR ";
@@ -168,6 +173,8 @@ internal static class PostgresIntegrationTests
                     new ChatMessage { SenderId = "buyer", ReceiverId = "seller2", Message = "Yeni konusma" });
                 await db.SaveChangesAsync();
                 var conversations = await sp.GetRequiredService<IChatService>().GetConversationsAsync("buyer");
+                Check(conversations.All(c => c.Email == null && c.UserName == "Yöremio üyesi"),
+                    "Sohbet listesi diğer hesabın e-postasını paylaşmaz");
                 Check(conversations.Count == 2, "PostgreSQL konusma basina son mesaj sorgusu");
                 var product = await db.Urunler.FirstAsync();
                 await ThrowsAsync<UnauthorizedAccessException>(() => sp.GetRequiredService<IChatService>().SendMessageAsync("buyer", "seller2", "Yanlis baglam", product.Id));
@@ -251,7 +258,7 @@ internal static class PostgresIntegrationTests
 
     private static async Task SeedUserAsync(IServiceProvider sp, string id, bool seller)
     {
-        var user = new ApplicationUser { Id = id, UserName = id, Email = id + "@yoremio.test", EmailConfirmed = true,
+        var user = new ApplicationUser { Id = id, UserName = id == "buyer2" ? id : id + "@yoremio.test", Email = id + "@yoremio.test", EmailConfirmed = true,
             AliciProfili = new AliciProfili { AktifMi = true } };
         if (seller) user.SaticiProfili = new SaticiProfili { MagazaAdi = id, VergiNo = id, AktifMi = true, Sehir = "Bursa" };
         var users = sp.GetRequiredService<UserManager<ApplicationUser>>();
@@ -302,6 +309,15 @@ internal static class PostgresIntegrationTests
             }
             Check(ready, "HTTP readiness");
             Check((await client.GetAsync("/swagger/v1/swagger.json")).IsSuccessStatusCode, "OpenAPI dokumani");
+            var registration = await client.PostAsJsonAsync("/api/Auth/register/alici",
+                new { email = "newbuyer@yoremio.test", password = Password });
+            registration.EnsureSuccessStatusCode();
+            var newLogin = await client.PostAsJsonAsync("/api/Auth/login",
+                new { email = "newbuyer@yoremio.test", password = Password });
+            newLogin.EnsureSuccessStatusCode();
+            using var newSession = JsonDocument.Parse(await newLogin.Content.ReadAsStringAsync());
+            Check(newSession.RootElement.GetProperty("data").GetProperty("role").GetString() == ApplicationRoles.Alici,
+                "Alıcı kaydı sonrası doğrulama kodu beklemeden giriş");
             var login = await client.PostAsJsonAsync("/api/Auth/login", new { email = "buyer@yoremio.test", password = Password });
             login.EnsureSuccessStatusCode();
             using var body = JsonDocument.Parse(await login.Content.ReadAsStringAsync());

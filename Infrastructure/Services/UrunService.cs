@@ -719,7 +719,7 @@ namespace Infrastructure.Services
                     Id = p.Id,
                     UrunId = p.UrunId,
                     KullaniciId = p.KullaniciId,
-                    KullaniciAdi = p.Kullanici?.UserName,
+                    KullaniciAdi = p.Kullanici?.PublicName(),
                     PuanDegeri = p.PuanDegeri,
                     PuanTarihi = p.PuanTarihi
                 }).ToList(),
@@ -733,7 +733,7 @@ namespace Infrastructure.Services
                         Icerik = y.Icerik,
                         Tarih = y.Tarih,
                         KullaniciId = y.YorumYapanKullaniciId,
-                        KullaniciAdi = y.YorumYapanKullanici?.UserName
+                        KullaniciAdi = y.YorumYapanKullanici?.PublicName()
                     }).ToList(),
                 Resimler = urun.Resimler?.Select(r => new UrunResimDto { Id = r.Id, Url = r.Url }).ToList(),
                 Videolar = urun.Videolar?.Select(v => new UrunVideoDto { Id = v.Id, Url = v.Url }).ToList()

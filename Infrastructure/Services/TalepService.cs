@@ -731,7 +731,7 @@ namespace Infrastructure.Services
             {
                 Id = talep.Id,
                 AliciId = talep.AliciId,
-                AliciAdi = talep.Alici?.UserName ?? talep.Alici?.Email,
+                AliciAdi = talep.Alici?.PublicName(),
                 TalepTuru = talep.TalepTuru,
                 TalepTipi = talep.TalepTipi,
                 UrunId = talep.UrunId,

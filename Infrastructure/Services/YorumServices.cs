@@ -160,7 +160,7 @@ namespace Infrastructure.Services
                 Tarih = yorum.Tarih,
                 KullaniciId = yorum.YorumYapanKullaniciId,
                 UrunId = yorum.UrunId,
-                KullaniciAdi = yorum.YorumYapanKullanici?.UserName
+                KullaniciAdi = yorum.YorumYapanKullanici?.PublicName()
             };
         }
     }

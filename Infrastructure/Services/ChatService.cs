@@ -113,9 +113,8 @@ namespace Infrastructure.Services
                 conversations.Add(new ChatConversationDto
                 {
                     UserId = group.Key,
-                    UserName = otherUser?.UserName,
+                    UserName = otherUser?.PublicName(),
                     MagazaAdi = otherUser?.SaticiProfili?.MagazaAdi,
-                    Email = otherUser?.Email,
                     LastMessage = lastMessage.Message,
                     LastSenderId = lastMessage.SenderId,
                     LastMessageAt = lastMessage.SentAt,
