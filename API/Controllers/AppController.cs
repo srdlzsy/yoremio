@@ -59,6 +59,7 @@ namespace API.Controllers
                 Roles = new[] { ApplicationRoles.Admin, ApplicationRoles.Alici, ApplicationRoles.Satici },
                 Categories = categories.ToArray(),
                 Cities = locations.Select(l => l.Sehir).ToArray(),
+                Origins = await _urunService.GetActiveOriginsAsync(),
                 Locations = locations,
                 ProductSorts = ProductSorts,
                 Features = new AppFeatureFlagsDto

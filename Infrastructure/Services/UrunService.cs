@@ -211,6 +211,17 @@ namespace Infrastructure.Services
             };
         }
 
+        public async Task<IReadOnlyCollection<AppOriginDto>> GetActiveOriginsAsync()
+        {
+            var rows = await _urunRepository.GetActiveOriginsAsync();
+            var comparer = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"), true);
+            return rows.GroupBy(row => row.Sehir, comparer)
+                .Select(group => new AppOriginDto(group.Key, group.Sum(row => row.UrunSayisi)))
+                .OrderByDescending(origin => origin.UrunSayisi)
+                .ThenBy(origin => origin.Sehir, comparer)
+                .ToArray();
+        }
+
         public async Task<IReadOnlyCollection<AppLocationDto>> GetActiveLocationsAsync()
         {
             var rawLocations = await _urunRepository.GetActiveSellerLocationsAsync();
@@ -670,7 +681,7 @@ namespace Infrastructure.Services
                 BirimMiktar = urun.BirimMiktar,
                 TeslimatSecenekleri = urun.TeslimatSecenekleri,
                 YeniHasatMi = urun.YeniHasatMi,
-                UretimSehir = urun.UretimSehir ?? urun.Satici?.Sehir,
+                UretimSehir = string.IsNullOrWhiteSpace(urun.UretimSehir) ? urun.Satici?.Sehir?.Trim() : urun.UretimSehir.Trim(),
                 UretimIlce = urun.UretimIlce ?? urun.Satici?.Ilce,
                 EldenTeslimVarMi = urun.EldenTeslimVarMi,
                 KargoVarMi = urun.KargoVarMi,

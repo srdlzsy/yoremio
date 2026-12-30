@@ -23,6 +23,7 @@ namespace Domain.Interfaces
                 Page = result.Page, PageSize = result.PageSize, TotalCount = result.TotalCount };
         }
         Task<IReadOnlyCollection<Urun>> GetRecommendedAsync(IReadOnlyCollection<int> kategoriIdleri, IReadOnlyCollection<int> haricUrunIdleri, int take, string? tercihEdilenSehir = null, string? tercihEdilenIlce = null);
+        Task<IReadOnlyCollection<(string Sehir, int UrunSayisi)>> GetActiveOriginsAsync();
         Task<IReadOnlyCollection<(string Sehir, string? Ilce)>> GetActiveSellerLocationsAsync();
     }
 }

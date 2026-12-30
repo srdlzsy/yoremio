@@ -478,6 +478,12 @@ internal static class ServiceBehaviorTests
             string? tercihEdilenSehir = null,
             string? tercihEdilenIlce = null)
             => Task.FromResult<IReadOnlyCollection<Urun>>(Items.Take(take).ToList());
+        public Task<IReadOnlyCollection<(string Sehir, int UrunSayisi)>> GetActiveOriginsAsync()
+            => Task.FromResult<IReadOnlyCollection<(string Sehir, int UrunSayisi)>>(Items
+                .Where(u => u.AktifMi && !u.ModerasyonEngelliMi && u.Satici is { AktifMi: true, AskiyaAlindiMi: false })
+                .Select(u => string.IsNullOrWhiteSpace(u.UretimSehir) ? u.Satici.Sehir : u.UretimSehir)
+                .Where(city => !string.IsNullOrWhiteSpace(city))
+                .GroupBy(city => city!.Trim()).Select(g => (g.Key, g.Count())).ToArray());
         public Task<IReadOnlyCollection<(string Sehir, string? Ilce)>> GetActiveSellerLocationsAsync()
             => Task.FromResult<IReadOnlyCollection<(string Sehir, string? Ilce)>>(
                 Items

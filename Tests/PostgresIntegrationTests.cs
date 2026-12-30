@@ -99,7 +99,17 @@ internal static class PostgresIntegrationTests
                 var cards = await sp.GetRequiredService<IUrunService>().GetAllUrunlerAsync(new UrunQuery { Q = "gogermis koy peyniri" });
                 Check(cards.TotalCount == 1 && cards.Items.Single().ToplamPuan == 1 && cards.Items.Single().ToplamYorum == 1,
                     "Turkce arama ve SQL kart ozetleri");
+                var catalog = sp.GetRequiredService<IUrunService>();
+                Check((await catalog.GetActiveOriginsAsync()).Single() == new AppOriginDto("Bursa", 1),
+                    "Üretim şehri belirtilmezse mağaza şehri kullanılır");
+                product.UretimSehir = " İZMİR ";
+                await db.SaveChangesAsync();
+                Check((await catalog.GetActiveOriginsAsync()).Single() == new AppOriginDto("İZMİR", 1) &&
+                    (await catalog.GetAllUrunlerAsync(new UrunQuery { UretimSehir = "İzmir" })).Items.Single().UretimSehir == "İZMİR" &&
+                    (await catalog.GetAllUrunlerAsync(new UrunQuery { UretimSehir = "Bursa" })).TotalCount == 0,
+                    "Yöre seçimi üretim yerini esas alır");
                 await sp.GetRequiredService<IAdminService>().SetUrunDurumAsync(product.Id, new AdminDurumGuncelleDto { AktifMi = false });
+                Check((await catalog.GetActiveOriginsAsync()).Count == 0, "Yayından kaldırılan ürünün yöresi gizlenir");
                 Check(await sp.GetRequiredService<IUrunService>().GetUrunByIdAsync(product.Id) == null, "Pasif urun detayinin gizlenmesi");
                 Check((await sp.GetRequiredService<IUrunService>().GetAllUrunlerAsync(new UrunQuery { SadeceAktif = false })).TotalCount == 0,
                     "Public filtreyle moderasyonun asilmamasi");

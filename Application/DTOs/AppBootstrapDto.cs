@@ -7,11 +7,14 @@ namespace Application.DTOs
         public IReadOnlyCollection<KategoriDto> Categories { get; set; } = Array.Empty<KategoriDto>();
         public IReadOnlyCollection<string> Cities { get; set; } = Array.Empty<string>();
         public IReadOnlyCollection<AppLocationDto> Locations { get; set; } = Array.Empty<AppLocationDto>();
+        public IReadOnlyCollection<AppOriginDto> Origins { get; set; } = Array.Empty<AppOriginDto>();
         public IReadOnlyCollection<string> ProductSorts { get; set; } = Array.Empty<string>();
         public AppFeatureFlagsDto Features { get; set; } = new();
         public AppVerificationConfigDto Verification { get; set; } = new();
         public AppUploadConfigDto Uploads { get; set; } = new();
     }
+
+    public sealed record AppOriginDto(string Sehir, int UrunSayisi);
 
     public sealed class AppLocationDto
     {

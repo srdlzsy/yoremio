@@ -134,13 +134,27 @@ namespace Infrastructure.Repositories
         {
             var filtered = BuildSearchQuery(query);
             var total = await filtered.CountAsync();
-            var items = await ((IOrderedQueryable<Urun>)filtered).ThenBy(u => u.Id).Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
+            var items = await filtered.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
                 .Select(u => new UrunListeOgesi
                 {
                     Urun = u, OrtalamaPuan = u.Puanlar.Any() ? u.Puanlar.Average(p => p.PuanDegeri) : 0,
                     ToplamPuan = u.Puanlar.Count, ToplamYorum = u.Yorumlar.Count(y => y.AktifMi), ToplamFavori = u.Favoriler.Count
                 }).ToArrayAsync();
             return new PagedResult<UrunListeOgesi> { Items = items, Page = query.Page, PageSize = query.PageSize, TotalCount = total };
+        }
+
+        private IQueryable<Urun> PublicProducts() => _dbSet.AsNoTracking()
+            .Where(u => u.AktifMi && !u.ModerasyonEngelliMi && u.Satici.AktifMi && !u.Satici.AskiyaAlindiMi);
+
+        public async Task<IReadOnlyCollection<(string Sehir, int UrunSayisi)>> GetActiveOriginsAsync()
+        {
+            var rows = await PublicProducts()
+                .Select(u => string.IsNullOrWhiteSpace(u.UretimSehir) ? u.Satici.Sehir : u.UretimSehir)
+                .Where(city => !string.IsNullOrWhiteSpace(city))
+                .GroupBy(city => city!.Trim())
+                .Select(group => new { Sehir = group.Key, UrunSayisi = group.Count() })
+                .ToListAsync();
+            return rows.Select(row => (row.Sehir, row.UrunSayisi)).ToArray();
         }
 
         internal IQueryable<Urun> BuildSearchQuery(UrunQuery query)
@@ -152,17 +166,12 @@ namespace Infrastructure.Repositories
                 (minFiyat, maxFiyat) = (maxFiyat, minFiyat);
             }
 
-            var urunler = _dbSet
-                .AsNoTracking()
+            var urunler = PublicProducts()
                 .Include(u => u.Resimler)
                 .Include(u => u.Kategori)
                 .Include(u => u.Satici)
                 .ThenInclude(s => s.Kullanici)
-                .AsSplitQuery()
-                .AsQueryable();
-
-            // Public discovery never exposes inactive or moderated products.
-            urunler = urunler.Where(u => u.AktifMi && !u.ModerasyonEngelliMi && u.Satici.AktifMi && !u.Satici.AskiyaAlindiMi);
+                .AsSplitQuery();
 
             if (!string.IsNullOrWhiteSpace(query.Q))
             {
@@ -196,10 +205,10 @@ namespace Infrastructure.Repositories
 
             if (!string.IsNullOrWhiteSpace(query.UretimSehir))
             {
-                var uretimSehir = query.UretimSehir.Trim().ToLower();
+                var uretimSehir = query.UretimSehir.Trim().Replace('İ', 'i').Replace('I', 'ı').ToLowerInvariant();
                 urunler = urunler.Where(u =>
-                    (u.UretimSehir != null && u.UretimSehir.ToLower().Contains(uretimSehir)) ||
-                    (u.UretimSehir == null && u.Satici.Sehir != null && u.Satici.Sehir.ToLower().Contains(uretimSehir)));
+                    (string.IsNullOrWhiteSpace(u.UretimSehir) ? u.Satici.Sehir! : u.UretimSehir!)
+                        .Replace("İ", "i").Replace("I", "ı").ToLower().Contains(uretimSehir));
             }
 
             string? normalizedDeliveryCity = string.IsNullOrWhiteSpace(query.TeslimatSehir)
@@ -272,7 +281,7 @@ namespace Infrastructure.Repositories
                 urunler = urunler.Where(u => u.Puanlar.Any() && u.Puanlar.Average(p => p.PuanDegeri) >= minPuan);
             }
 
-            urunler = (query.Sort ?? string.Empty).ToLowerInvariant() switch
+            var ordered = (query.Sort ?? string.Empty).ToLowerInvariant() switch
             {
                 "relevance" when normalizedDeliveryCity != null => urunler
                     .OrderByDescending(u => u.Satici.Sehir != null && u.Satici.Sehir.ToLower().Contains(normalizedDeliveryCity) ? 1 : 0)
@@ -303,7 +312,7 @@ namespace Infrastructure.Repositories
                 _ => urunler.OrderByDescending(u => u.OlusturmaTarihi)
             };
 
-            return urunler;
+            return ordered.ThenBy(u => u.Id);
         }
 
         public async Task<IReadOnlyCollection<Urun>> GetRecommendedAsync(
@@ -365,9 +374,8 @@ namespace Infrastructure.Repositories
 
         public async Task<IReadOnlyCollection<(string Sehir, string? Ilce)>> GetActiveSellerLocationsAsync()
         {
-            var rows = await _dbSet
-                .AsNoTracking()
-                .Where(u => u.AktifMi && !u.ModerasyonEngelliMi && u.Satici.AktifMi && !u.Satici.AskiyaAlindiMi && u.Satici != null && u.Satici.Sehir != null && u.Satici.Sehir != string.Empty)
+            var rows = await PublicProducts()
+                .Where(u => !string.IsNullOrWhiteSpace(u.Satici.Sehir))
                 .Select(u => new { Sehir = u.Satici.Sehir!, u.Satici.Ilce })
                 .Distinct()
                 .ToListAsync();

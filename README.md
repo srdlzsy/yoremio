@@ -356,3 +356,7 @@ Runner her calismada yalniz kendi rastgele yoremio_test_* veritabanini olusturur
 Process environment degerleri .env.local degerlerinden onceliklidir. YOREMIO_SKIP_LOCAL_ENV=true otomatik dosya yuklemeyi kapatir. EF design-time factory API'yi baslatmaz; migration olustururken canli servislere erismez. Veritabani guncellerken --connection acikca verilmeli veya YOREMIO_DESIGN_CONNECTION tanimlanmalidir.
 
 Gecmis yonetici bildirimleri migration sirasinda moderasyon durumunu geri kurmak icin kullanilir. Bildirim gecmisi olmayan eski pasif urunlerde yoneticinin durumu gozden gecirmesi gerekir. Mevcut pasif urunler otomatik yayina alinmaz.
+
+### Yöre seçimi
+
+`GET /api/App/bootstrap` içindeki `origins` alanı her yöre için `sehir` ve `urunSayisi` döndürür. Yalnızca yayındaki ürünleri sayar. Üretim şehri boşsa mağaza şehrini kullanır. Sayılar tüm kataloğa aittir. Seçilen yöreyi diğer filtrelerle birlikte `/api/Urun/kesfet?uretimSehir=Ardahan` üzerinden sorgulayabilirsiniz.
