@@ -134,14 +134,40 @@ namespace Infrastructure.Repositories
         {
             var filtered = BuildSearchQuery(query);
             var total = await filtered.CountAsync();
-            var items = await filtered.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
-                .Select(u => new UrunListeOgesi
-                {
-                    Urun = u, OrtalamaPuan = u.Puanlar.Any() ? u.Puanlar.Average(p => p.PuanDegeri) : 0,
-                    ToplamPuan = u.Puanlar.Count, ToplamYorum = u.Yorumlar.Count(y => y.AktifMi), ToplamFavori = u.Favoriler.Count
-                }).ToArrayAsync();
+            var items = await ProjectCards(filtered.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize))
+                .ToArrayAsync();
             return new PagedResult<UrunListeOgesi> { Items = items, Page = query.Page, PageSize = query.PageSize, TotalCount = total };
         }
+
+        private static IQueryable<UrunListeOgesi> ProjectCards(IQueryable<Urun> products)
+            => products.Select(u => new UrunListeOgesi
+            {
+                Urun = u,
+                OrtalamaPuan = u.Puanlar.Any() ? u.Puanlar.Average(p => p.PuanDegeri) : 0,
+                ToplamPuan = u.Puanlar.Count,
+                ToplamYorum = u.Yorumlar.Count(y => y.AktifMi),
+                ToplamFavori = u.Favoriler.Count
+            });
+
+        public Task<UrunListeOgesi?> GetPublicCardAsync(int id, CancellationToken cancellationToken)
+            => ProjectCards(PublicCards().Include(u => u.Videolar).Where(u => u.Id == id))
+                .SingleOrDefaultAsync(cancellationToken);
+
+        public async Task<IReadOnlyList<UrunListeOgesi>> GetRelatedCardsAsync(Urun product, CancellationToken cancellationToken)
+            => await ProjectCards(PublicCards()
+                .Where(u => u.Id != product.Id && u.StokMiktari > 0 &&
+                    (u.KategoriId == product.KategoriId || u.SaticiId == product.SaticiId))
+                .OrderByDescending(u => u.KategoriId == product.KategoriId)
+                .ThenByDescending(u => u.SaticiId == product.SaticiId)
+                .ThenByDescending(u => u.OlusturmaTarihi)
+                .ThenByDescending(u => u.Id)
+                .Take(4)).ToArrayAsync(cancellationToken);
+
+        private IQueryable<Urun> PublicCards() => PublicProducts()
+            .Include(u => u.Resimler)
+            .Include(u => u.Kategori)
+            .Include(u => u.Satici).ThenInclude(s => s.Kullanici)
+            .AsSplitQuery();
 
         private IQueryable<Urun> PublicProducts() => _dbSet.AsNoTracking()
             .Where(u => u.AktifMi && !u.ModerasyonEngelliMi && u.Satici.AktifMi && !u.Satici.AskiyaAlindiMi);
@@ -166,12 +192,7 @@ namespace Infrastructure.Repositories
                 (minFiyat, maxFiyat) = (maxFiyat, minFiyat);
             }
 
-            var urunler = PublicProducts()
-                .Include(u => u.Resimler)
-                .Include(u => u.Kategori)
-                .Include(u => u.Satici)
-                .ThenInclude(s => s.Kullanici)
-                .AsSplitQuery();
+            var urunler = PublicCards();
 
             if (!string.IsNullOrWhiteSpace(query.Q))
             {

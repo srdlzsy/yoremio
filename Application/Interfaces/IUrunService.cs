@@ -16,6 +16,7 @@ namespace Application.Interfaces
         Task<IEnumerable<UrunDto>> GetFavoriUrunlerAsync(string kullaniciId);
         Task<bool> FavoriyeEkleAsync(string kullaniciId, int urunId);
         Task<bool> FavoridenCikarAsync(string kullaniciId, int urunId);
+        Task<UrunVitrinDto?> GetVitrinAsync(int urunId, CancellationToken cancellationToken);
         Task<UrunDto?> GetUrunByIdAsync(int urunId, bool incrementView = false);
         Task<UrunDto> UrunGuncelleAsync(int urunId, string saticiId, UrunGuncelleDto dto);
         Task<IReadOnlyCollection<UrunDto>> TopluStokGuncelleAsync(string saticiId, TopluStokGuncelleDto dto);

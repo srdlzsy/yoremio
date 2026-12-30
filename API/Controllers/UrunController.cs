@@ -66,6 +66,16 @@ namespace API.Controllers
             return Ok(ApiResponse<IEnumerable<UrunDto>>.Ok(urunler, "Önerilen ürünler getirildi.", HttpContext.TraceIdentifier));
         }
 
+        [AllowAnonymous]
+        [HttpGet("{id:int}/vitrin")]
+        public async Task<IActionResult> Vitrin(int id, CancellationToken cancellationToken)
+        {
+            var result = await _urunService.GetVitrinAsync(id, cancellationToken);
+            return result == null
+                ? NotFound(ApiResponse<object>.Fail("Ürün bulunamadı.", traceId: HttpContext.TraceIdentifier))
+                : Ok(ApiResponse<UrunVitrinDto>.Ok(result, "Ürün vitrini getirildi.", HttpContext.TraceIdentifier));
+        }
+
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
         {

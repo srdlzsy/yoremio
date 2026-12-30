@@ -45,6 +45,13 @@ namespace Infrastructure.Services
                 throw new UnauthorizedAccessException("Kendi urununuz icin talep olusturamazsiniz.");
             }
 
+            if (dto.Miktar < 1 || dto.Miktar > urun.StokMiktari)
+            {
+                throw new ArgumentException(urun.StokMiktari <= 0
+                    ? "Bu ürünün stoğu tükendi."
+                    : $"Talep miktarı 1 ile {urun.StokMiktari} arasında olmalı.");
+            }
+
             var talep = new Talep
             {
                 AliciId = aliciId,

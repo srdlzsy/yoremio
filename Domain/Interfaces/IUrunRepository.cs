@@ -14,6 +14,8 @@ namespace Domain.Interfaces
             return items;
         }
         Task<Urun?> GetByIdWithRelationsAsync(int id);
+        Task<UrunListeOgesi?> GetPublicCardAsync(int id, CancellationToken cancellationToken);
+        Task<IReadOnlyList<UrunListeOgesi>> GetRelatedCardsAsync(Urun product, CancellationToken cancellationToken);
         Task IncrementViewCountAsync(int id);
         Task<PagedResult<Urun>> QueryAsync(UrunQuery query);
         async Task<PagedResult<UrunListeOgesi>> QueryCardsAsync(UrunQuery query)

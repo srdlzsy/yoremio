@@ -85,7 +85,7 @@ internal static class ServiceBehaviorTests
 
     private static async Task TalepService_Should_RejectOfferAndCancelDemand()
     {
-        var urun = new Urun { Id = 11, Adi = "Yayla Tereyagi", SaticiId = "seller-1", AktifMi = true, KategoriId = 1, Fiyat = 400 };
+        var urun = new Urun { Id = 11, StokMiktari = 3, Adi = "Yayla Tereyagi", SaticiId = "seller-1", AktifMi = true, KategoriId = 1, Fiyat = 400 };
         var urunRepo = new FakeUrunRepository();
         urunRepo.Items.Add(urun);
 
@@ -93,6 +93,13 @@ internal static class ServiceBehaviorTests
         var bildirim = new FakeBildirimService();
         var service = new TalepService(talepRepo, urunRepo, bildirim);
 
+        foreach (var amount in new[] { 0, 4 })
+            await AssertThrowsAsync<ArgumentException>(() =>
+                service.TalepOlusturAsync("buyer-1", new TalepOlusturDto { UrunId = 11, Miktar = amount }));
+        urun.StokMiktari = 0;
+        await AssertThrowsAsync<ArgumentException>(() =>
+            service.TalepOlusturAsync("buyer-1", new TalepOlusturDto { UrunId = 11, Miktar = 1 }));
+        urun.StokMiktari = 3;
         var created = await service.TalepOlusturAsync("buyer-1", new TalepOlusturDto { UrunId = 11, Miktar = 3, Not = "Taze olsun" });
         if (created.Durum != TalepDurumlari.Acik || bildirim.Created.Count != 1)
             throw new InvalidOperationException("Talep olusturma veya satici bildirimi beklendigi gibi calismadi.");
@@ -114,7 +121,7 @@ internal static class ServiceBehaviorTests
     private static async Task TalepService_Should_BlockUnauthorizedDetailAccess()
     {
         var urunRepo = new FakeUrunRepository();
-        urunRepo.Items.Add(new Urun { Id = 12, Adi = "Koy Peyniri", SaticiId = "seller-1", AktifMi = true, KategoriId = 1, Fiyat = 300 });
+        urunRepo.Items.Add(new Urun { Id = 12, StokMiktari = 3, Adi = "Koy Peyniri", SaticiId = "seller-1", AktifMi = true, KategoriId = 1, Fiyat = 300 });
 
         var talepRepo = new FakeTalepRepository(urunRepo);
         var bildirim = new FakeBildirimService();
@@ -465,6 +472,10 @@ internal static class ServiceBehaviorTests
                 product.Satici = new SaticiProfili { KullaniciId = product.SaticiId, MagazaAdi = "Fixture seller", AktifMi = true };
             return Task.FromResult(product);
         }
+        public Task<UrunListeOgesi?> GetPublicCardAsync(int id, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+        public Task<IReadOnlyList<UrunListeOgesi>> GetRelatedCardsAsync(Urun product, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
         public Task IncrementViewCountAsync(int id)
         {
             var item = Items.FirstOrDefault(x => x.Id == id);
@@ -1430,7 +1441,7 @@ internal static class ServiceBehaviorTests
     private static async Task TalepService_Should_RejectExpiredOfferDeadline_AndBeIdempotentOnAccept()
     {
         var urunRepo = new FakeUrunRepository();
-        urunRepo.Items.Add(new Urun { Id = 301, Adi = "Yayla Tereyagi", SaticiId = "seller-1", AktifMi = true, Fiyat = 320m });
+        urunRepo.Items.Add(new Urun { Id = 301, StokMiktari = 3, Adi = "Yayla Tereyagi", SaticiId = "seller-1", AktifMi = true, Fiyat = 320m });
 
         var talepRepo = new FakeTalepRepository(urunRepo);
         talepRepo.Talepler.Add(new Talep

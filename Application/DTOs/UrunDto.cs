@@ -1,5 +1,7 @@
 namespace Application.DTOs
 {
+    public sealed record UrunVitrinDto(UrunDto Urun, IReadOnlyList<UrunDto> BenzerUrunler);
+
     public class UrunDto
     {
         public int Id { get; set; }

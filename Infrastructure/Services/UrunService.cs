@@ -319,6 +319,18 @@ namespace Infrastructure.Services
             return await _urunFavoriRepository.SaveChangesAsync();
         }
 
+        public async Task<UrunVitrinDto?> GetVitrinAsync(int urunId, CancellationToken cancellationToken)
+        {
+            var card = await _urunRepository.GetPublicCardAsync(urunId, cancellationToken);
+            if (card == null) return null;
+
+            var related = await _urunRepository.GetRelatedCardsAsync(card.Urun, cancellationToken);
+            await _urunRepository.IncrementViewCountAsync(urunId);
+            var product = MapCardToDto(card);
+            product.GoruntulenmeSayisi++;
+            return new UrunVitrinDto(product, related.Select(MapCardToDto).ToArray());
+        }
+
         public async Task<UrunDto?> GetUrunByIdAsync(int urunId, bool incrementView = false)
         {
             var urun = await _urunRepository.GetByIdWithRelationsAsync(urunId);

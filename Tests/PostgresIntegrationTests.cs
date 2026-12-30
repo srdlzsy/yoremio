@@ -108,7 +108,22 @@ internal static class PostgresIntegrationTests
                     (await catalog.GetAllUrunlerAsync(new UrunQuery { UretimSehir = "İzmir" })).Items.Single().UretimSehir == "İZMİR" &&
                     (await catalog.GetAllUrunlerAsync(new UrunQuery { UretimSehir = "Bursa" })).TotalCount == 0,
                     "Yöre seçimi üretim yerini esas alır");
+                Urun Related(string name, int stock, bool active = true) => new()
+                {
+                    Adi = name, Aciklama = "Test", SaticiId = product.SaticiId, KategoriId = product.KategoriId,
+                    StokMiktari = stock, Fiyat = 50, AktifMi = active
+                };
+                var others = new[] { Related("Taze", 1), Related("Tükendi", 0), Related("Gizli", 2, false) };
+                db.Urunler.AddRange(others);
+                await db.SaveChangesAsync();
+                var showcase = await catalog.GetVitrinAsync(product.Id, default);
+                Check(showcase != null && showcase.Urun.ToplamYorum == 1 && showcase.Urun.ToplamPuan == 1 &&
+                    showcase.Urun.Yorumlar.Count == 0 && showcase.Urun.Puanlar.Count == 0 &&
+                    showcase.BenzerUrunler.Single().Id == others[0].Id, "Vitrin yalnızca özetleri ve stoktaki görünür alternatifleri içerir");
+                db.Urunler.RemoveRange(others);
+                await db.SaveChangesAsync();
                 await sp.GetRequiredService<IAdminService>().SetUrunDurumAsync(product.Id, new AdminDurumGuncelleDto { AktifMi = false });
+                Check(await catalog.GetVitrinAsync(product.Id, default) == null, "Kapalı ürün vitrinde gizlenir");
                 Check((await catalog.GetActiveOriginsAsync()).Count == 0, "Yayından kaldırılan ürünün yöresi gizlenir");
                 Check(await sp.GetRequiredService<IUrunService>().GetUrunByIdAsync(product.Id) == null, "Pasif urun detayinin gizlenmesi");
                 Check((await sp.GetRequiredService<IUrunService>().GetAllUrunlerAsync(new UrunQuery { SadeceAktif = false })).TotalCount == 0,

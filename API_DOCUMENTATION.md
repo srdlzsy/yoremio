@@ -405,7 +405,11 @@ Liste response `data` formatı:
 
 ### 5.3 Ürün Detay
 
-Önerilen çağrı sırası:
+Paylaşılan ürün bağlantısı (`/?urun=123`) açıldığında `GET /api/Urun/{id}/vitrin` çağrılır.
+Yanıtta `data.urun` medya ve değerlendirme özetlerini, `data.benzerUrunler` ise aynı kategoriden veya aynı mağazadan en fazla dört farklı, stokta olan ürünü içerir. Yorum ve puan kayıtları ayrı istenir. Yayında olmayan ürün için HTTP 404 döner. Başarılı her vitrin isteği görüntülenme sayısını artırır.
+`POST /api/Talep` gönderiminde miktar 1 ile mevcut stok arasında olmalıdır. Geçersiz miktar HTTP 400 döndürür. Talep stok ayırmaz.
+
+Alternatif ayrıntılı çağrı sırası:
 
 1. `GET /api/Urun/{id}`
 2. `GET /api/Yorum/{urunId}` veya ürün DTO içindeki `yorumlar`
